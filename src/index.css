@@ -67,3 +67,58 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #06b6d4;
 }
+
+@keyframes announcer-slam {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(1.28);
+    filter: brightness(1.35);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.animate-announcer-slam {
+  animation: announcer-slam 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes combo-warning-flicker {
+  0%, 100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    border-color: rgba(239, 68, 68, 0.98);
+    box-shadow: 0 0 28px rgba(239, 68, 68, 0.78), inset 0 0 14px rgba(239, 68, 68, 0.45);
+  }
+  25% {
+    opacity: 0.76;
+    transform: translateY(0) scale(1.02);
+    border-color: rgba(248, 113, 113, 0.6);
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.3), inset 0 0 6px rgba(239, 68, 68, 0.18);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+    border-color: rgba(220, 38, 38, 1);
+    box-shadow: 0 0 34px rgba(239, 68, 68, 0.9), inset 0 0 18px rgba(239, 68, 68, 0.55);
+  }
+  75% {
+    opacity: 0.82;
+    transform: translateY(0) scale(1);
+    border-color: rgba(239, 68, 68, 0.52);
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.28), inset 0 0 5px rgba(239, 68, 68, 0.15);
+  }
+}
+
+.animate-combo-warning {
+  animation: combo-warning-flicker 340ms steps(2, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-announcer-slam,
+  .animate-combo-warning {
+    animation: none;
+  }
+}

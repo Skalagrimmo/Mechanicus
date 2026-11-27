@@ -208,3 +208,299 @@ test('enemy death is consistent across damage sources and prevents duplicate rew
   assert.equal(core.runStats.enemiesKilled, initialKills + 1);
   assert.equal(core.player.stats.scrap, initialScrap + 20);
 });
+
+test('combo streak increments on attacks, parries, emits events, and resets on timer expiry or damage', () => {
+  const core = new GameCore();
+  core.start();
+
+  const comboEvents: any[] = [];
+  core.subscribe((e) => {
+    if (e.type === 'comboStreak') comboEvents.push(e);
+  });
+
+  assert.equal(core.player.comboStreak, 0);
+
+  // Position player directly adjacent to an enemy
+  const drone = core.enemies.find((e) => e.type === 'drone_swarmer')!;
+  assert.ok(drone);
+  core.player.pos.x = drone.pos.x - 12;
+  core.player.pos.y = drone.pos.y;
+  core.player.dir = 'right';
+
+  // 1. Strike enemy with melee attack
+  core.executeAction('light');
+  assert.ok((core.player.comboStreak || 0) >= 1);
+  assert.ok((core.player.comboStreakTimer || 0) > 1.0);
+  assert.ok(comboEvents.length >= 1);
+  assert.equal(comboEvents[comboEvents.length - 1].streak, core.player.comboStreak);
+
+  const streakAfterFirst = core.player.comboStreak || 1;
+
+  // 2. Second strike connects and increases streak
+  core.executeAction('light');
+  assert.ok((core.player.comboStreak || 0) > streakAfterFirst);
+
+  // 3. Parry increments streak and resets timer
+  core.player.isParrying = true;
+  core.player.parryTimer = 0.25;
+  const parryResult = core.applyDamageToPlayer(15, 'ВЕРСТАТ');
+  assert.equal(parryResult.parried, true);
+  assert.ok((core.player.comboStreak || 0) > streakAfterFirst);
+
+  // 4. Timer expiry resets combo streak cleanly to 0
+  core.update(2.5, { moveX: 0, moveY: 0, actions: [] });
+  assert.equal(core.player.comboStreak, 0);
+  assert.equal(core.player.comboStreakTimer, 0);
+
+  // 5. Unparried damage breaks active streak
+  core.player.comboStreak = 5;
+  core.player.comboStreakTimer = 2.0;
+  core.player.isParrying = false;
+  core.player.invulnTimer = 0;
+  core.applyDamageToPlayer(10, 'УДАР_ВОРОГА');
+  assert.equal(core.player.comboStreak, 0);
+  assert.equal(core.player.comboStreakTimer, 0);
+});
+
+test('GameCore emits comboMilestone and tier SFX once per rank threshold and resets on break', () => {
+  const core = new GameCore();
+  core.start();
+
+  const milestones: Array<{ tier: number; streak: number; headlineEn: string; subtitleUk: string }> = [];
+  const milestoneSfx: Array<{ tier?: number }> = [];
+
+  core.subscribe((e) => {
+    if (e.type === 'comboMilestone') {
+      milestones.push({
+        tier: e.tier,
+        streak: e.streak,
+        headlineEn: e.headlineEn,
+        subtitleUk: e.subtitleUk
+      });
+    } else if (e.type === 'sfx' && e.sound === 'combo_milestone') {
+      milestoneSfx.push({ tier: e.tier });
+    }
+  });
+
+  const drone = core.enemies.find((e) => e.type === 'drone_swarmer')!;
+  assert.ok(drone);
+  drone.hp = 2000;
+  drone.state = 'stunned';
+  core.player.pos.x = drone.pos.x - 10;
+  core.player.pos.y = drone.pos.y;
+  core.player.dir = 'right';
+
+  // Hit 1..4 -> no milestone announcement yet
+  for (let i = 0; i < 4; i++) {
+    core.player.stats.stamina = 100;
+    core.executeAction('light');
+  }
+  assert.equal(milestones.length, 0);
+
+  // Hit 5 -> Tier 2: EXCELLENT
+  core.player.stats.stamina = 100;
+  core.executeAction('light');
+  assert.equal(milestones.length, 1);
+  assert.equal(milestones[0].tier, 2);
+  assert.equal(milestones[0].headlineEn, 'EXCELLENT');
+  assert.equal(milestoneSfx[0].tier, 2);
+
+  // Hit 6..8 -> still inside Tier 2, no duplicate event
+  for (let i = 0; i < 3; i++) {
+    core.player.stats.stamina = 100;
+    core.executeAction('light');
+  }
+  assert.equal(milestones.length, 1);
+
+  // Hit 9 -> Tier 3: BRUTAL ASSAULT
+  core.player.stats.stamina = 100;
+  core.executeAction('light');
+  assert.equal(milestones.length, 2);
+  assert.equal(milestones[1].tier, 3);
+  assert.equal(milestones[1].headlineEn, 'BRUTAL ASSAULT');
+
+  // Hit 10..14 -> Tier 4: SYSTEM OVERLOAD
+  for (let i = 0; i < 5; i++) {
+    core.player.stats.stamina = 100;
+    core.executeAction('light');
+  }
+  assert.equal(milestones.length, 3);
+  assert.equal(milestones[2].tier, 4);
+  assert.equal(milestones[2].headlineEn, 'SYSTEM OVERLOAD');
+
+  // Break streak via timer expiry, then reach 5 again -> EXCELLENT fires cleanly again
+  core.update(3.0, { moveX: 0, moveY: 0, actions: [] });
+  assert.equal(core.player.highestComboTier, 0);
+
+  // Re-align after knockback during physics step
+  drone.vel = { x: 0, y: 0 };
+  drone.state = 'stunned';
+  core.player.pos.x = drone.pos.x - 10;
+  core.player.pos.y = drone.pos.y;
+  core.player.dir = 'right';
+
+  for (let i = 0; i < 5; i++) {
+    core.player.stats.stamina = 100;
+    core.executeAction('light');
+  }
+  assert.equal(milestones.length, 4);
+  assert.equal(milestones[3].tier, 2);
+  assert.equal(milestones[3].headlineEn, 'EXCELLENT');
+});
+
+test('GameCore emits edge-triggered comboWarning and combo_warning SFX only for 5+ hit streaks entering <30% timer', () => {
+  const core = new GameCore();
+  core.start();
+
+  const warningEvents: Array<{ active: boolean; streak: number }> = [];
+  let warningSfxCount = 0;
+
+  core.subscribe((e) => {
+    if (e.type === 'comboWarning') {
+      warningEvents.push({ active: e.active, streak: e.streak });
+    } else if (e.type === 'sfx' && e.sound === 'combo_warning') {
+      warningSfxCount += 1;
+    }
+  });
+
+  const drone = core.enemies.find((e) => e.type === 'drone_swarmer')!;
+  assert.ok(drone);
+  drone.hp = 5000;
+  drone.state = 'stunned';
+  core.player.invulnTimer = 999;
+
+  // 1. Streak < 5 (4 hits) dropping below 30% does NOT trigger audio warning
+  for (let i = 0; i < 4; i++) {
+    core.player.stats.stamina = 100;
+    drone.vel = { x: 0, y: 0 };
+    core.player.pos.x = drone.pos.x - 10;
+    core.player.pos.y = drone.pos.y;
+    core.player.dir = 'right';
+    core.executeAction('light');
+  }
+  assert.equal(core.player.comboStreak, 4);
+
+  // Decay timer from ~2.05s down to ~0.4s (< 30%) across several steps
+  core.update(1.65, { moveX: 0, moveY: 0, actions: [] });
+  core.update(0.1, { moveX: 0, moveY: 0, actions: [] });
+  assert.equal(warningEvents.length, 0);
+  assert.equal(warningSfxCount, 0);
+
+  // 2. Hit 5 brings streak to 5 and refreshes timer to 2.0s (100%)
+  core.player.stats.stamina = 100;
+  drone.vel = { x: 0, y: 0 };
+  core.player.pos.x = drone.pos.x - 10;
+  core.player.pos.y = drone.pos.y;
+  core.player.dir = 'right';
+  core.executeAction('light');
+  assert.equal(core.player.comboStreak, 5);
+  assert.equal(warningEvents.length, 0);
+
+  // Step down into < 30% (< 0.6s) across multiple frames -> fires ONCE
+  core.update(1.45, { moveX: 0, moveY: 0, actions: [] });
+  core.update(0.1, { moveX: 0, moveY: 0, actions: [] });
+  core.update(0.1, { moveX: 0, moveY: 0, actions: [] });
+  assert.equal(warningEvents.length, 1);
+  assert.deepEqual(warningEvents[0], { active: true, streak: 5 });
+  assert.equal(warningSfxCount, 1);
+  assert.equal(core.player.comboWarningActive, true);
+
+  // 3. Landing hit 6 refreshes timer above 30% -> emits active: false
+  core.player.stats.stamina = 100;
+  drone.vel = { x: 0, y: 0 };
+  core.player.pos.x = drone.pos.x - 10;
+  core.player.pos.y = drone.pos.y;
+  core.executeAction('light');
+  assert.equal(warningEvents.length, 2);
+  assert.equal(warningEvents[1].active, false);
+  assert.equal(core.player.comboWarningActive, false);
+
+  // 4. Enter warning again then pause -> emits active: true, then active: false on pause
+  core.update(1.5, { moveX: 0, moveY: 0, actions: [] });
+  assert.equal(warningEvents.length, 3);
+  assert.equal(warningEvents[2].active, true);
+  assert.equal(warningSfxCount, 2);
+
+  core.pause();
+  assert.equal(warningEvents.length, 4);
+  assert.equal(warningEvents[3].active, false);
+  assert.equal(core.player.comboWarningActive, false);
+
+  // 5. Resume, expire combo timer completely -> no extra active: true if already cleared, clean reset
+  core.resume();
+  core.update(1.0, { moveX: 0, moveY: 0, actions: [] });
+  assert.equal(core.player.comboStreak, 0);
+  assert.equal(core.player.comboWarningActive, false);
+});
+
+test('GameCore triggers scaled screenShake on high-tier combo milestones (14+ and 20+ hits) without hitstop', () => {
+  const core = new GameCore();
+  core.start();
+
+  const shakes: number[] = [];
+  let hitstopsOnMilestone = 0;
+  let milestoneActive = false;
+
+  core.subscribe((e) => {
+    if (e.type === 'shake') {
+      shakes.push(e.amount);
+    } else if (e.type === 'comboMilestone') {
+      milestoneActive = true;
+    } else if (e.type === 'hitstop' && milestoneActive) {
+      hitstopsOnMilestone += 1;
+    }
+  });
+
+  const drone = core.enemies.find((e) => e.type === 'drone_swarmer')!;
+  assert.ok(drone);
+  drone.hp = 9999;
+  drone.maxHp = 9999;
+  drone.state = 'stunned';
+  core.player.invulnTimer = 999;
+
+  const strike = () => {
+    core.player.stats.stamina = 100;
+    drone.vel = { x: 0, y: 0 };
+    core.player.pos.x = drone.pos.x - 10;
+    core.player.pos.y = drone.pos.y;
+    core.player.dir = 'right';
+    shakes.length = 0;
+    milestoneActive = false;
+    core.screenShake = 0;
+    core.executeAction('light');
+  };
+
+  // Hits 1..5 -> Tier 2 (EXCELLENT) should NOT add milestone shake (only standard melee hit shake <= 4)
+  for (let i = 0; i < 5; i++) strike();
+  assert.equal(core.player.highestComboTier, 2);
+  assert.ok(!shakes.some((amt) => amt >= 7));
+  assert.equal(core.screenShake, 0);
+
+  // Hits 6..9 -> Tier 3 (BRUTAL ASSAULT) should NOT add milestone shake
+  for (let i = 0; i < 4; i++) strike();
+  assert.equal(core.player.highestComboTier, 3);
+  assert.ok(!shakes.some((amt) => amt >= 7));
+  assert.equal(core.screenShake, 0);
+
+  // Hits 10..14 -> Tier 4 (SYSTEM OVERLOAD) triggers medium-heavy shake (7) and sets core.screenShake
+  for (let i = 0; i < 5; i++) strike();
+  assert.equal(core.player.highestComboTier, 4);
+  assert.ok(shakes.includes(7));
+  assert.equal(core.screenShake, 7);
+
+  // Hits 15..20 -> Tier 5 (APEX CARNAGE) triggers peak heavy shake (10)
+  for (let i = 0; i < 6; i++) strike();
+  assert.equal(core.player.highestComboTier, 5);
+  assert.ok(shakes.includes(10));
+  assert.equal(core.screenShake, 10);
+  assert.equal(hitstopsOnMilestone, 0);
+
+  // Subsequent hits at 21+ do not re-trigger milestone shake
+  strike();
+  assert.ok(!shakes.some((amt) => amt >= 7));
+
+  // Screen shake decays smoothly during simulation updates
+  core.screenShake = 10;
+  core.update(0.2, { moveX: 0, moveY: 0, actions: [] }); // 10 - 0.2 * 25 = 5
+  assert.equal(core.screenShake, 5);
+});

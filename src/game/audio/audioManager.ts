@@ -74,11 +74,18 @@ export const SOUNDTRACK_TRACKS: Record<AudioTrackKey, TrackMetadata> = {
   }
 };
 
-class AudioManager {
+const NORMAL_FILTER_FREQ = 20000;
+const WARNING_FILTER_FREQ = 620;
+const NORMAL_FILTER_Q = 1.0;
+const WARNING_FILTER_Q = 2.2;
+
+export class AudioManager {
   private audioCtx: AudioContext | null = null;
   private currentAudio: HTMLAudioElement | null = null;
   private currentTrackKey: AudioTrackKey | null = null;
   private analyser: AnalyserNode | null = null;
+  private musicFilter: BiquadFilterNode | null = null;
+  private comboWarningFilterActive: boolean = false;
   private isMuted: boolean = false;
   private musicVolume: number = 0.65;
   private sfxVolume: number = 0.75;
@@ -93,6 +100,20 @@ class AudioManager {
       this.analyser = this.audioCtx.createAnalyser();
       this.analyser.fftSize = 64;
       this.frequencyData = new Uint8Array(this.analyser.frequencyBinCount);
+
+      this.musicFilter = this.audioCtx.createBiquadFilter();
+      this.musicFilter.type = 'lowpass';
+      this.musicFilter.frequency.setValueAtTime(
+        this.comboWarningFilterActive ? WARNING_FILTER_FREQ : NORMAL_FILTER_FREQ,
+        this.audioCtx.currentTime
+      );
+      this.musicFilter.Q.setValueAtTime(
+        this.comboWarningFilterActive ? WARNING_FILTER_Q : NORMAL_FILTER_Q,
+        this.audioCtx.currentTime
+      );
+      this.musicFilter.connect(this.analyser);
+      this.analyser.connect(this.audioCtx.destination);
+
       this.audioInitialized = true;
     } catch {
       // AudioContext might be restricted until first user interaction
@@ -106,6 +127,45 @@ class AudioManager {
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
       this.audioCtx.resume();
     }
+  }
+
+  public setComboWarningFilter(active: boolean): void {
+    if (this.comboWarningFilterActive === active) return;
+    this.comboWarningFilterActive = active;
+
+    if (!this.audioCtx || !this.musicFilter) return;
+
+    const now = this.audioCtx.currentTime;
+    const targetFreq = active ? WARNING_FILTER_FREQ : NORMAL_FILTER_FREQ;
+    const targetQ = active ? WARNING_FILTER_Q : NORMAL_FILTER_Q;
+    const rampDuration = active ? 0.28 : 0.22;
+
+    try {
+      this.musicFilter.frequency.cancelScheduledValues(now);
+      this.musicFilter.frequency.setValueAtTime(
+        Math.max(40, this.musicFilter.frequency.value || (active ? NORMAL_FILTER_FREQ : WARNING_FILTER_FREQ)),
+        now
+      );
+      this.musicFilter.frequency.exponentialRampToValueAtTime(targetFreq, now + rampDuration);
+
+      this.musicFilter.Q.cancelScheduledValues(now);
+      this.musicFilter.Q.setValueAtTime(this.musicFilter.Q.value || NORMAL_FILTER_Q, now);
+      this.musicFilter.Q.linearRampToValueAtTime(targetQ, now + rampDuration);
+    } catch {
+      this.musicFilter.frequency.value = targetFreq;
+      this.musicFilter.Q.value = targetQ;
+    }
+  }
+
+  public isComboWarningFilterActive(): boolean {
+    return this.comboWarningFilterActive;
+  }
+
+  public getMusicFilterFrequency(): number {
+    if (this.musicFilter) {
+      return this.musicFilter.frequency.value;
+    }
+    return this.comboWarningFilterActive ? WARNING_FILTER_FREQ : NORMAL_FILTER_FREQ;
   }
 
   public playTrack(trackKey: AudioTrackKey, loop: boolean = true) {
@@ -137,12 +197,11 @@ class AudioManager {
       audio.volume = this.isMuted ? 0 : this.musicVolume;
       audio.crossOrigin = 'anonymous';
 
-      // Connect to analyser if supported
-      if (this.audioCtx && this.analyser) {
+      // Connect through low-pass filter and analyser if supported
+      if (this.audioCtx && this.musicFilter) {
         try {
           const source = this.audioCtx.createMediaElementSource(audio);
-          source.connect(this.analyser);
-          this.analyser.connect(this.audioCtx.destination);
+          source.connect(this.musicFilter);
         } catch {
           // Fallback directly to audio element output
         }
@@ -220,19 +279,22 @@ class AudioManager {
    * Procedural 16-Bit Sound Effects Synthesis via Web Audio API
    */
   public playSfx(
-    type: 
-      | 'swing' 
-      | 'heavy_hit' 
-      | 'parry' 
-      | 'dash' 
-      | 'explosion' 
-      | 'shock' 
-      | 'freeze' 
-      | 'laser' 
-      | 'pickup' 
-      | 'terminal' 
-      | 'boss_roar' 
+    type:
+      | 'swing'
+      | 'heavy_hit'
+      | 'parry'
+      | 'dash'
+      | 'explosion'
+      | 'shock'
+      | 'freeze'
+      | 'laser'
+      | 'pickup'
+      | 'terminal'
+      | 'boss_roar'
       | 'player_hurt'
+      | 'combo_milestone'
+      | 'combo_warning',
+    tier: number = 2
   ) {
     if (this.isMuted || !this.audioCtx) return;
     this.ensureContext();
@@ -440,6 +502,64 @@ class AudioManager {
         gain.connect(masterGain);
         osc.start(now);
         osc.stop(now + 0.6);
+        break;
+      }
+
+      case 'combo_milestone': {
+        // Escalating 16-bit synth arpeggio scaled by milestone tier (2..5)
+        const baseFreq = tier >= 5 ? 660 : tier === 4 ? 587 : tier === 3 ? 523 : 440;
+        const notes = tier >= 4 ? [1, 1.25, 1.5, 2] : [1, 1.25, 1.5];
+        notes.forEach((ratio, idx) => {
+          if (!this.audioCtx) return;
+          const osc = this.audioCtx.createOscillator();
+          const gain = this.audioCtx.createGain();
+          const start = now + idx * 0.055;
+          const dur = idx === notes.length - 1 ? 0.18 : 0.08;
+          osc.type = tier >= 4 ? 'sawtooth' : 'square';
+          osc.frequency.setValueAtTime(baseFreq * ratio, start);
+          gain.gain.setValueAtTime(0.28, start);
+          gain.gain.exponentialRampToValueAtTime(0.01, start + dur);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(start);
+          osc.stop(start + dur);
+        });
+        break;
+      }
+
+      case 'combo_warning': {
+        // Subtle fading-out telemetry sigh: filtered triangle + sine descending glide
+        const filter = this.audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1400, now);
+        filter.frequency.exponentialRampToValueAtTime(320, now + 0.32);
+
+        const oscMain = this.audioCtx.createOscillator();
+        const oscSub = this.audioCtx.createOscillator();
+        const gain = this.audioCtx.createGain();
+
+        oscMain.type = 'triangle';
+        oscSub.type = 'sine';
+
+        oscMain.frequency.setValueAtTime(520, now);
+        oscMain.frequency.exponentialRampToValueAtTime(240, now + 0.32);
+
+        oscSub.frequency.setValueAtTime(390, now);
+        oscSub.frequency.exponentialRampToValueAtTime(180, now + 0.32);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.24, now + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.005, now + 0.32);
+
+        oscMain.connect(filter);
+        oscSub.connect(filter);
+        filter.connect(gain);
+        gain.connect(masterGain);
+
+        oscMain.start(now);
+        oscSub.start(now);
+        oscMain.stop(now + 0.33);
+        oscSub.stop(now + 0.33);
         break;
       }
     }

@@ -57,6 +57,8 @@ test('hazard duration expires over time', () => {
     comboTimer: 0,
     invulnTimer: 0,
     isParrying: false,
+    parryTimer: 0,
+    parryCooldown: 0,
     isDashing: false,
     dashTimer: 0
   };

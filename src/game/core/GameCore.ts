@@ -17,7 +17,9 @@ import {
   PlayerInputIntent,
   PlayerActionCommand,
   WeaponType,
-  SectorInfo
+  SectorInfo,
+  ElementType,
+  Vector2D
 } from '../types';
 import { SectorMap, generateSectorMap, checkTileCollision, TILE_SIZE, SECTORS } from '../engine/world';
 import {
@@ -27,7 +29,10 @@ import {
   WEAPONS_CATALOG,
   IMPLANTS_CATALOG,
   PARRY_WINDOW_SEC,
-  PARRY_COOLDOWN_SEC
+  PARRY_COOLDOWN_SEC,
+  evaluateComboMilestone,
+  isComboTimerLow,
+  getComboMilestoneShakeAmount
 } from '../systems/combat';
 import { getElementalDamageMultiplier } from '../systems/elemental';
 import { EnvironmentalSystem } from '../systems/environmental';
@@ -92,6 +97,11 @@ export class GameCore {
       attackCooldown: 0,
       comboCount: 0,
       comboTimer: 0,
+      comboStreak: 0,
+      comboStreakTimer: 0,
+      maxComboStreakTimer: 2.2,
+      highestComboTier: 0,
+      comboWarningActive: false,
       invulnTimer: 0,
       isParrying: false,
       parryTimer: 0,
@@ -116,6 +126,88 @@ export class GameCore {
     return this.environmentalSystem.getHazards();
   }
 
+  private advanceComboStreak(hits: number, minDuration: number = 1.4): void {
+    if (hits <= 0) return;
+    this.player.comboStreak = (this.player.comboStreak || 0) + hits;
+    const streakDuration = Math.max(
+      minDuration,
+      2.2 - Math.min(0.8, (this.player.comboStreak - 1) * 0.05)
+    );
+    this.player.comboStreakTimer = streakDuration;
+    this.player.maxComboStreakTimer = streakDuration;
+    if (this.player.comboWarningActive) {
+      this.setComboWarningActive(false);
+    }
+    this.emit({
+      type: 'comboStreak',
+      streak: this.player.comboStreak,
+      timer: streakDuration,
+      maxTimer: streakDuration
+    });
+
+    const milestone = evaluateComboMilestone(
+      this.player.comboStreak,
+      this.player.highestComboTier || 0
+    );
+    if (milestone.shouldAnnounce && milestone.rank) {
+      this.player.highestComboTier = milestone.nextHighestTier;
+      this.emit({
+        type: 'comboMilestone',
+        tier: milestone.rank.tier,
+        streak: this.player.comboStreak,
+        headlineEn: milestone.rank.titleEn,
+        subtitleUk: milestone.rank.titleUk,
+        multiplier: milestone.rank.multiplier,
+        colorClass: milestone.rank.colorClass,
+        borderColorClass: milestone.rank.borderColorClass,
+        glowColor: milestone.rank.glowColor
+      });
+      this.emit({
+        type: 'sfx',
+        sound: 'combo_milestone',
+        tier: milestone.rank.tier
+      });
+      const shakeAmount = getComboMilestoneShakeAmount(milestone.rank.tier);
+      if (shakeAmount > 0) {
+        this.screenShake = Math.max(this.screenShake, shakeAmount);
+        this.emit({ type: 'shake', amount: shakeAmount });
+      }
+    }
+  }
+
+  private setComboWarningActive(active: boolean): void {
+    const current = Boolean(this.player.comboWarningActive);
+    if (current === active) return;
+    this.player.comboWarningActive = active;
+    this.emit({
+      type: 'comboWarning',
+      active,
+      streak: this.player.comboStreak || 0,
+      timer: this.player.comboStreakTimer || 0,
+      maxTimer: this.player.maxComboStreakTimer || 2.2
+    });
+    if (active) {
+      this.emit({ type: 'sfx', sound: 'combo_warning' });
+    }
+  }
+
+  private resetComboStreak(emitBreakEvent: boolean = true): void {
+    const prev = this.player.comboStreak || 0;
+    this.player.comboStreak = 0;
+    this.player.comboStreakTimer = 0;
+    this.player.highestComboTier = 0;
+    this.setComboWarningActive(false);
+    if (emitBreakEvent && prev > 0) {
+      this.emit({
+        type: 'comboStreak',
+        streak: 0,
+        timer: 0,
+        maxTimer: this.player.maxComboStreakTimer || 2.2,
+        prevStreak: prev
+      });
+    }
+  }
+
   public start(): void {
     this.gameState = 'playing';
     this.emit({ type: 'stateChange', newState: 'playing' });
@@ -124,6 +216,7 @@ export class GameCore {
 
   public pause(): void {
     if (this.gameState === 'playing') {
+      this.setComboWarningActive(false);
       this.gameState = 'paused';
       this.emit({ type: 'stateChange', newState: 'paused' });
     }
@@ -156,6 +249,7 @@ export class GameCore {
     this.player.attackPhase = 'none';
     this.player.attackTimer = 0;
     this.player.invulnTimer = 0;
+    this.resetComboStreak(false);
 
     if (sectorId === 1) {
       this.objectiveUk = 'Знайдіть термінал безпеки та відімкніть шлюз до Корозійного Реактора.';
@@ -267,6 +361,7 @@ export class GameCore {
       if (this.player.stats.equippedImplants.includes('kinetic_dynamo')) {
         this.player.stats.stamina = Math.min(this.player.stats.maxStamina, this.player.stats.stamina + 15);
       }
+      this.advanceComboStreak(1, 1.5);
       return { damageDealt: 0, parried: true, died: false };
     }
 
@@ -277,6 +372,12 @@ export class GameCore {
     const finalDmg = incoming.finalDamage;
     this.player.stats.hp = Math.max(0, this.player.stats.hp - finalDmg);
     this.player.invulnTimer = 0.4;
+
+    // Unparried hit breaks combo streak
+    if (finalDmg > 0 && this.player.comboStreak && this.player.comboStreak > 0) {
+      this.resetComboStreak(true);
+    }
+
     this.emit({ type: 'sfx', sound: 'player_hurt' });
     this.emit({
       type: 'floatText',
@@ -292,6 +393,7 @@ export class GameCore {
       this.player.isParrying = false;
       this.player.parryTimer = 0;
       this.player.isDashing = false;
+      this.setComboWarningActive(false);
       this.gameState = 'gameover';
       this.emit({ type: 'stateChange', newState: 'gameover' });
     }
@@ -358,6 +460,7 @@ export class GameCore {
       if (enemy.type === 'warden_boss') {
         this.emit({ type: 'shake', amount: 10 });
         setTimeout(() => {
+          this.setComboWarningActive(false);
           this.gameState = 'victory';
           this.emit({ type: 'stateChange', newState: 'victory' });
         }, 1200);
@@ -461,12 +564,14 @@ export class GameCore {
       });
 
       const empRadius = this.player.stats.equippedImplants.includes('arc_conductor') ? 96 : 56;
+      let empHits = 0;
       for (const enemy of this.enemies) {
         if (enemy.state === 'ko') continue;
         const dist = Math.hypot(enemy.pos.x - this.player.pos.x, enemy.pos.y - this.player.pos.y);
         if (dist <= empRadius) {
-          this.applyDamageToEnemy(enemy, 35, 'electricity', 120, this.player.pos);
-          if (enemy.state !== 'ko') {
+          empHits++;
+          const { killed } = this.applyDamageToEnemy(enemy, 35, 'electricity', 120, this.player.pos);
+          if (!killed) {
             enemy.state = 'stunned';
             enemy.stateTimer = 2.0;
             this.emit({
@@ -478,6 +583,9 @@ export class GameCore {
             });
           }
         }
+      }
+      if (empHits > 0) {
+        this.advanceComboStreak(empHits);
       }
       return;
     }
@@ -636,6 +744,11 @@ export class GameCore {
       }
     }
 
+    // Combo streak update
+    if (hitCount > 0) {
+      this.advanceComboStreak(hitCount);
+    }
+
     // Kinetic Dynamo bonus
     if (hitCount > 0 && this.player.stats.equippedImplants.includes('kinetic_dynamo')) {
       this.player.stats.stamina = Math.min(this.player.stats.maxStamina, this.player.stats.stamina + 12);
@@ -755,6 +868,22 @@ export class GameCore {
       this.player.comboTimer -= dt;
     } else {
       this.player.comboCount = 0;
+    }
+
+    if (this.player.comboStreakTimer && this.player.comboStreakTimer > 0) {
+      this.player.comboStreakTimer -= dt;
+      if (this.player.comboStreakTimer <= 0) {
+        this.resetComboStreak(true);
+      } else {
+        const shouldWarn =
+          (this.player.comboStreak || 0) >= 5 &&
+          isComboTimerLow(this.player.comboStreakTimer, this.player.maxComboStreakTimer || 2.2);
+        if (shouldWarn !== Boolean(this.player.comboWarningActive)) {
+          this.setComboWarningActive(shouldWarn);
+        }
+      }
+    } else if (this.player.comboWarningActive) {
+      this.setComboWarningActive(false);
     }
 
     // Environmental tile check beneath player

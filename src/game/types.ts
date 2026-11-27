@@ -73,6 +73,11 @@ export interface PlayerEntity {
   attackCooldown: number;
   comboCount: number;
   comboTimer: number;
+  comboStreak?: number;
+  comboStreakTimer?: number;
+  maxComboStreakTimer?: number;
+  highestComboTier?: number;
+  comboWarningActive?: boolean;
   invulnTimer: number;
   isParrying: boolean;
   parryTimer: number;
@@ -213,10 +218,24 @@ export type SfxType =
   | 'pickup' 
   | 'terminal' 
   | 'player_hurt'
-  | 'boss_roar';
+  | 'boss_roar'
+  | 'combo_milestone'
+  | 'combo_warning';
+
+export interface ComboAnnouncement {
+  tier: number;
+  streak: number;
+  headlineEn: string;
+  subtitleUk: string;
+  multiplier: number;
+  colorClass: string;
+  borderColorClass: string;
+  glowColor: string;
+  nonce: number;
+}
 
 export type GameEvent =
-  | { type: 'sfx'; sound: SfxType }
+  | { type: 'sfx'; sound: SfxType; tier?: number }
   | { type: 'track'; trackKey: AudioTrackKey }
   | { type: 'shake'; amount: number }
   | { type: 'hitstop'; duration: number }
@@ -224,7 +243,20 @@ export type GameEvent =
   | { type: 'floatText'; x: number; y: number; text: string; color?: string }
   | { type: 'sectorChange'; sectorId: number; nameUk: string }
   | { type: 'stateChange'; newState: GameState }
-  | { type: 'objectiveChange'; textUk: string };
+  | { type: 'objectiveChange'; textUk: string }
+  | { type: 'comboStreak'; streak: number; timer: number; maxTimer: number; prevStreak?: number }
+  | { type: 'comboWarning'; active: boolean; streak: number; timer: number; maxTimer: number }
+  | {
+      type: 'comboMilestone';
+      tier: number;
+      streak: number;
+      headlineEn: string;
+      subtitleUk: string;
+      multiplier: number;
+      colorClass: string;
+      borderColorClass: string;
+      glowColor: string;
+    };
 
 export type GameEventListener = (event: GameEvent) => void;
 

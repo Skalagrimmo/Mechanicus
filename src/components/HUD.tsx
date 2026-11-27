@@ -4,9 +4,11 @@
  */
 
 import React from 'react';
-import { PlayerEntity, SectorInfo, TrackMetadata } from '../game/types';
+import { PlayerEntity, SectorInfo, TrackMetadata, ComboAnnouncement } from '../game/types';
 import { WEAPONS_CATALOG, IMPLANTS_CATALOG } from '../game/systems/combat';
 import { Shield, Zap, Wrench, Radio, Pause, Sparkles, HardDrive, Cpu } from 'lucide-react';
+import { ComboCounter } from './ComboCounter';
+import { ComboAnnouncer } from './ComboAnnouncer';
 
 interface HUDProps {
   player: PlayerEntity;
@@ -17,6 +19,14 @@ interface HUDProps {
   isPaused: boolean;
   showCRT: boolean;
   isHandheldMode?: boolean;
+  comboData?: {
+    streak: number;
+    timer: number;
+    maxTimer: number;
+    lastHitTime: number;
+  };
+  comboAnnouncement?: ComboAnnouncement | null;
+  onDismissAnnouncement?: () => void;
   onTogglePause: () => void;
   onOpenInventory: () => void;
   onOpenJukebox: () => void;
@@ -33,6 +43,9 @@ export const HUD: React.FC<HUDProps> = ({
   objectiveUk,
   showCRT,
   isHandheldMode,
+  comboData,
+  comboAnnouncement = null,
+  onDismissAnnouncement,
   onTogglePause,
   onOpenInventory,
   onOpenJukebox,
@@ -50,6 +63,17 @@ export const HUD: React.FC<HUDProps> = ({
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3 select-none">
+      {/* Upper-Center Milestone Callout Banner */}
+      <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30">
+        <ComboAnnouncer
+          announcement={comboAnnouncement}
+          streak={comboData?.streak ?? player.comboStreak ?? 0}
+          timer={comboData?.timer ?? player.comboStreakTimer ?? 0}
+          maxTimer={comboData?.maxTimer ?? player.maxComboStreakTimer ?? 2.2}
+          onDismiss={onDismissAnnouncement}
+        />
+      </div>
+
       {/* Top Header Row */}
       <div className="flex items-start justify-between">
         {/* Left Corner: Player Status & Vitality Sockets */}
@@ -202,10 +226,20 @@ export const HUD: React.FC<HUDProps> = ({
               </div>
             </div>
           )}
+
+          {/* Real-time 16-Bit Arcade Visual Combo Counter */}
+          <ComboCounter
+            streak={comboData?.streak ?? player.comboStreak ?? 0}
+            timer={comboData?.timer ?? player.comboStreakTimer ?? 0}
+            maxTimer={comboData?.maxTimer ?? player.maxComboStreakTimer ?? 2.2}
+            lastHitTime={comboData?.lastHitTime}
+            comboPhase={player.comboCount}
+            className="mt-2.5"
+          />
         </div>
       </div>
 
-      {/* Bottom Row: Combo Counter & Implant Status Badges */}
+      {/* Bottom Row: Implant Status Badges & Controls */}
       <div className="flex items-end justify-between">
         {/* Left Bottom: Active Implants */}
         <div className="flex items-center gap-1.5">
@@ -224,17 +258,12 @@ export const HUD: React.FC<HUDProps> = ({
           })}
         </div>
 
-        {/* Center Bottom: Combo Notice */}
-        {player.comboCount > 1 && (
+        {/* Center Bottom: Quick Finisher Notification */}
+        {player.comboCount >= 3 && (
           <div className="flex flex-col items-center animate-bounce">
-            <span className="pixel-font text-xs font-bold text-amber-400 drop-shadow-[0_0_8px_rgba(245,158,11,0.8)]">
-              КОМБО x{player.comboCount}!
+            <span className="pixel-font text-xs font-bold text-cyan-300 drop-shadow-[0_0_8px_rgba(34,211,238,0.8)]">
+              ⚡ ФІНІШЕР ГОТОВИЙ! [K / ПКМ]
             </span>
-            {player.comboCount >= 3 && (
-              <span className="pixel-font text-[9px] text-cyan-300 animate-pulse">
-                ФІНІШЕР ГОТОВИЙ
-              </span>
-            )}
           </div>
         )}
 

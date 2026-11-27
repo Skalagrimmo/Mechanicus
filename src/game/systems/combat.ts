@@ -216,3 +216,162 @@ export function calculateKnockback(
     vy: (dy / dist) * impulse
   };
 }
+
+export interface ComboRankInfo {
+  tier: number;
+  titleUk: string;
+  titleEn: string;
+  multiplier: number;
+  colorClass: string;
+  borderColorClass: string;
+  glowColor: string;
+}
+
+/**
+ * Maps streak counts to systemic combat ranks and damage multipliers
+ */
+export function getComboRank(streak: number): ComboRankInfo {
+  if (streak >= 20) {
+    return {
+      tier: 5,
+      titleUk: 'СТАЛЕВИЙ ХАОС',
+      titleEn: 'APEX CARNAGE',
+      multiplier: 1.5,
+      colorClass: 'text-fuchsia-400',
+      borderColorClass: 'border-fuchsia-500',
+      glowColor: 'rgba(217,70,239,0.7)'
+    };
+  }
+  if (streak >= 14) {
+    return {
+      tier: 4,
+      titleUk: 'ОВЕРДРАЙВ',
+      titleEn: 'SYSTEM OVERLOAD',
+      multiplier: 1.4,
+      colorClass: 'text-rose-400',
+      borderColorClass: 'border-rose-500',
+      glowColor: 'rgba(244,63,94,0.65)'
+    };
+  }
+  if (streak >= 9) {
+    return {
+      tier: 3,
+      titleUk: 'ЛЮТИЙ ШТУРМ',
+      titleEn: 'BRUTAL ASSAULT',
+      multiplier: 1.25,
+      colorClass: 'text-orange-400',
+      borderColorClass: 'border-orange-500',
+      glowColor: 'rgba(249,115,22,0.6)'
+    };
+  }
+  if (streak >= 5) {
+    return {
+      tier: 2,
+      titleUk: 'БОЙОВИЙ ПОТІК',
+      titleEn: 'EXCELLENT',
+      multiplier: 1.15,
+      colorClass: 'text-amber-400',
+      borderColorClass: 'border-amber-500',
+      glowColor: 'rgba(245,158,11,0.55)'
+    };
+  }
+  if (streak >= 2) {
+    return {
+      tier: 1,
+      titleUk: 'СЕРІЯ УДАРІВ',
+      titleEn: 'HIT STREAK',
+      multiplier: 1.05,
+      colorClass: 'text-cyan-400',
+      borderColorClass: 'border-cyan-500',
+      glowColor: 'rgba(6,182,212,0.5)'
+    };
+  }
+  return {
+    tier: 0,
+    titleUk: 'ПОЧАТОК СЕРІЇ',
+    titleEn: 'INITIAL STRIKE',
+    multiplier: 1.0,
+    colorClass: 'text-slate-300',
+    borderColorClass: 'border-slate-600',
+    glowColor: 'rgba(148,163,184,0.2)'
+  };
+}
+
+export interface ComboMilestoneEvaluation {
+  shouldAnnounce: boolean;
+  nextHighestTier: number;
+  rank: ComboRankInfo | null;
+}
+
+/**
+ * Evaluates whether a streak update crosses into a new announcer rank tier (tiers 2..5: 5, 9, 14, 20 hits)
+ */
+export function evaluateComboMilestone(
+  streak: number,
+  highestAnnouncedTier: number
+): ComboMilestoneEvaluation {
+  if (streak <= 0) {
+    return {
+      shouldAnnounce: false,
+      nextHighestTier: 0,
+      rank: null
+    };
+  }
+
+  const rank = getComboRank(streak);
+  if (rank.tier >= 2 && rank.tier > highestAnnouncedTier) {
+    return {
+      shouldAnnounce: true,
+      nextHighestTier: rank.tier,
+      rank
+    };
+  }
+
+  return {
+    shouldAnnounce: false,
+    nextHighestTier: highestAnnouncedTier,
+    rank: null
+  };
+}
+
+export const COMBO_LOW_TIME_THRESHOLD = 0.3;
+
+/**
+ * Shared predicate determining whether an active combo timer is inside the expiration warning window (< 30% remaining)
+ */
+export function isComboTimerLow(
+  timer: number,
+  maxTimer: number,
+  threshold: number = COMBO_LOW_TIME_THRESHOLD
+): boolean {
+  if (timer <= 0 || maxTimer <= 0) return false;
+  return timer / maxTimer < threshold;
+}
+
+/**
+ * Computes normalized 0..1 remaining combo timer ratio for GPU-composited depletion bars
+ */
+export function getComboTimerRatio(timer: number, maxTimer: number): number {
+  if (timer <= 0 || maxTimer <= 0) return 0;
+  return Math.max(0, Math.min(1, timer / maxTimer));
+}
+
+/**
+ * Maps active combo timer state to semantic depletion bar color ('green' when >= 30%, 'orange' when < 30%)
+ */
+export function getComboDepletionColor(
+  timer: number,
+  maxTimer: number,
+  threshold: number = COMBO_LOW_TIME_THRESHOLD
+): 'green' | 'orange' {
+  return isComboTimerLow(timer, maxTimer, threshold) ? 'orange' : 'green';
+}
+
+/**
+ * Returns scaled screen shake intensity for high-tier combo milestones (tier 4: 14+, tier 5: 20+).
+ */
+export function getComboMilestoneShakeAmount(tier: number): number {
+  if (tier >= 5) return 10;
+  if (tier === 4) return 7;
+  return 0;
+}

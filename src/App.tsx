@@ -5,7 +5,7 @@
  */
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { GameState, AudioTrackKey, SectorInfo, WeaponType } from './game/types';
+import { GameState, AudioTrackKey, SectorInfo, WeaponType, ComboAnnouncement } from './game/types';
 import { GameCore } from './game/core/GameCore';
 import { PixelRenderer } from './game/engine/renderer';
 import { InputAdapter } from './adapters/inputAdapter';
@@ -22,6 +22,9 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PixelRenderer | null>(null);
   const coreRef = useRef<GameCore>(new GameCore());
+  if (typeof window !== 'undefined') {
+    (window as any).__gameCore = coreRef.current;
+  }
   const inputAdapterRef = useRef<InputAdapter>(new InputAdapter());
 
   // High-level App UI States
@@ -37,16 +40,35 @@ export default function App() {
 
   // Throttled HUD update state (updated at 10Hz to avoid 60Hz React reconciliation overhead)
   const [hudTick, setHudTick] = useState<number>(0);
+  const [comboData, setComboData] = useState<{
+    streak: number;
+    timer: number;
+    maxTimer: number;
+    lastHitTime: number;
+  }>({
+    streak: 0,
+    timer: 0,
+    maxTimer: 2.2,
+    lastHitTime: 0
+  });
+  const [comboAnnouncement, setComboAnnouncement] = useState<ComboAnnouncement | null>(null);
+  const announcementNonceRef = useRef<number>(0);
+
+  const handleDismissAnnouncement = useCallback(() => {
+    setComboAnnouncement(null);
+  }, []);
 
   // Initialize Renderer, Input Adapter, and Core Event Listeners
   useEffect(() => {
+    (window as any).__gameCore = coreRef.current;
+    (window as any).__audioManager = audioManager;
     rendererRef.current = new PixelRenderer();
     const detachInput = inputAdapterRef.current.attach();
 
     const unsubscribeCore = coreRef.current.subscribe((event) => {
       switch (event.type) {
         case 'sfx':
-          audioManager.playSfx(event.sound);
+          audioManager.playSfx(event.sound, event.tier);
           break;
         case 'track':
           audioManager.playTrack(event.trackKey);
@@ -88,11 +110,45 @@ export default function App() {
             alpha: 1.0
           });
           break;
+        case 'sectorChange':
+          audioManager.setComboWarningFilter(false);
+          setComboAnnouncement(null);
+          setComboData({ streak: 0, timer: 0, maxTimer: 2.2, lastHitTime: 0 });
+          break;
         case 'stateChange':
           setGameState(event.newState);
+          if (event.newState !== 'playing') {
+            audioManager.setComboWarningFilter(false);
+            setComboAnnouncement(null);
+          }
           break;
         case 'objectiveChange':
           setObjectiveUk(event.textUk);
+          break;
+        case 'comboStreak':
+          setComboData({
+            streak: event.streak,
+            timer: event.timer,
+            maxTimer: event.maxTimer,
+            lastHitTime: Date.now()
+          });
+          break;
+        case 'comboWarning':
+          audioManager.setComboWarningFilter(event.active);
+          break;
+        case 'comboMilestone':
+          announcementNonceRef.current += 1;
+          setComboAnnouncement({
+            tier: event.tier,
+            streak: event.streak,
+            headlineEn: event.headlineEn,
+            subtitleUk: event.subtitleUk,
+            multiplier: event.multiplier,
+            colorClass: event.colorClass,
+            borderColorClass: event.borderColorClass,
+            glowColor: event.glowColor,
+            nonce: announcementNonceRef.current
+          });
           break;
       }
     });
@@ -130,6 +186,15 @@ export default function App() {
     const interval = setInterval(() => {
       if (gameState === 'playing') {
         setHudTick((t) => t + 1);
+        const player = coreRef.current.player;
+        if (player.comboStreakTimer !== undefined) {
+          setComboData((prev) => ({
+            ...prev,
+            streak: player.comboStreak || 0,
+            timer: player.comboStreakTimer || 0,
+            maxTimer: player.maxComboStreakTimer || 2.2
+          }));
+        }
       }
     }, 100);
     return () => clearInterval(interval);
@@ -268,6 +333,9 @@ export default function App() {
             isPaused={false}
             showCRT={showCRT}
             isHandheldMode={isHandheldMode}
+            comboData={comboData}
+            comboAnnouncement={comboAnnouncement}
+            onDismissAnnouncement={handleDismissAnnouncement}
             onTogglePause={() => coreRef.current.pause()}
             onOpenInventory={() => setIsInventoryOpen(true)}
             onOpenJukebox={() => setIsJukeboxOpen(true)}
