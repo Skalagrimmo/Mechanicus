@@ -79,26 +79,9 @@ export default function App() {
         case 'hitstop':
           coreRef.current.hitstopTimer = Math.max(coreRef.current.hitstopTimer, event.duration);
           break;
-        case 'particle': {
-          const count = event.count || 6;
-          const speed = event.speed || 150;
-          const size = event.size || 2;
-          for (let i = 0; i < count; i++) {
-            const angle = Math.random() * Math.PI * 2;
-            const spd = (Math.random() * 0.7 + 0.3) * (speed < 10 ? speed * 50 : speed);
-            coreRef.current.particles.push({
-              x: event.x,
-              y: event.y,
-              vx: Math.cos(angle) * spd,
-              vy: Math.sin(angle) * spd,
-              life: 0.3 + Math.random() * 0.3,
-              maxLife: 0.6,
-              color: event.color,
-              size
-            });
-          }
+        case 'particle':
+          // Particles are populated authoritatively inside GameCore.emit
           break;
-        }
         case 'floatText':
           coreRef.current.floatingTexts.push({
             id: Math.random(),

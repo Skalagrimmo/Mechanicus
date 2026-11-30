@@ -375,3 +375,69 @@ export function getComboMilestoneShakeAmount(tier: number): number {
   if (tier === 4) return 7;
   return 0;
 }
+
+export const HIT_SPARK_COLORS = {
+  light: '#38bdf8',
+  heavy: '#f97316',
+  milestone: '#facc15'
+} as const;
+
+export interface SparkBurstConfig {
+  color: string;
+  count: number;
+  speed: number;
+  size: number;
+  life: number;
+  spreadAngle: number;
+}
+
+/**
+ * Maps melee attack weight to directional hit spark parameters (blue for light, orange for heavy)
+ */
+export function getAttackSparkConfig(action: 'light' | 'heavy'): SparkBurstConfig {
+  if (action === 'heavy') {
+    return {
+      color: HIT_SPARK_COLORS.heavy,
+      count: 14,
+      speed: 260,
+      size: 2,
+      life: 0.34,
+      spreadAngle: (Math.PI * 8) / 9
+    };
+  }
+  return {
+    color: HIT_SPARK_COLORS.light,
+    count: 8,
+    speed: 190,
+    size: 2,
+    life: 0.26,
+    spreadAngle: (Math.PI * 13) / 18
+  };
+}
+
+/**
+ * Returns golden radial spark burst configuration for high-tier combo milestones (14+ and 20+ hits)
+ */
+export function getComboMilestoneSparkConfig(tier: number): SparkBurstConfig | null {
+  if (tier >= 5) {
+    return {
+      color: HIT_SPARK_COLORS.milestone,
+      count: 24,
+      speed: 290,
+      size: 2,
+      life: 0.45,
+      spreadAngle: Math.PI * 2
+    };
+  }
+  if (tier === 4) {
+    return {
+      color: HIT_SPARK_COLORS.milestone,
+      count: 16,
+      speed: 230,
+      size: 2,
+      life: 0.38,
+      spreadAngle: Math.PI * 2
+    };
+  }
+  return null;
+}

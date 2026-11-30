@@ -32,7 +32,9 @@ import {
   PARRY_COOLDOWN_SEC,
   evaluateComboMilestone,
   isComboTimerLow,
-  getComboMilestoneShakeAmount
+  getComboMilestoneShakeAmount,
+  getAttackSparkConfig,
+  getComboMilestoneSparkConfig
 } from '../systems/combat';
 import { getElementalDamageMultiplier } from '../systems/elemental';
 import { EnvironmentalSystem } from '../systems/environmental';
@@ -117,8 +119,46 @@ export class GameCore {
   }
 
   public emit(event: GameEvent): void {
+    if (event.type === 'particle') {
+      this.spawnParticlesFromEvent(event);
+    }
     for (const listener of this.listeners) {
       listener(event);
+    }
+  }
+
+  private spawnParticlesFromEvent(event: Extract<GameEvent, { type: 'particle' }>): void {
+    const count = event.count || 6;
+    const rawSpeed = event.speed || 150;
+    const speed = rawSpeed < 10 ? rawSpeed * 50 : rawSpeed;
+    const size = event.size || 2;
+    const kind = event.kind || 'default';
+    const baseLife = event.life ?? (kind === 'spark' ? 0.3 : 0.45);
+    const hasDir =
+      typeof event.directionX === 'number' &&
+      typeof event.directionY === 'number' &&
+      (event.directionX !== 0 || event.directionY !== 0);
+    const baseAngle = hasDir ? Math.atan2(event.directionY!, event.directionX!) : 0;
+    const spread = event.spreadAngle ?? Math.PI * 2;
+
+    for (let i = 0; i < count; i++) {
+      const angle =
+        hasDir && spread < Math.PI * 2
+          ? baseAngle + (Math.random() - 0.5) * spread
+          : Math.random() * Math.PI * 2;
+      const spd = (Math.random() * 0.65 + 0.35) * speed;
+      const life = baseLife * (0.75 + Math.random() * 0.5);
+      this.particles.push({
+        x: event.x,
+        y: event.y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        life,
+        maxLife: life,
+        color: event.color,
+        size,
+        kind
+      });
     }
   }
 
@@ -126,7 +166,7 @@ export class GameCore {
     return this.environmentalSystem.getHazards();
   }
 
-  private advanceComboStreak(hits: number, minDuration: number = 1.4): void {
+  private advanceComboStreak(hits: number, minDuration: number = 1.4, impactPos?: Vector2D): void {
     if (hits <= 0) return;
     this.player.comboStreak = (this.player.comboStreak || 0) + hits;
     const streakDuration = Math.max(
@@ -171,6 +211,23 @@ export class GameCore {
       if (shakeAmount > 0) {
         this.screenShake = Math.max(this.screenShake, shakeAmount);
         this.emit({ type: 'shake', amount: shakeAmount });
+      }
+      const milestoneSparkCfg = getComboMilestoneSparkConfig(milestone.rank.tier);
+      if (milestoneSparkCfg) {
+        const sx = impactPos?.x ?? this.player.pos.x;
+        const sy = impactPos?.y ?? this.player.pos.y;
+        this.emit({
+          type: 'particle',
+          x: sx,
+          y: sy,
+          color: milestoneSparkCfg.color,
+          count: milestoneSparkCfg.count,
+          speed: milestoneSparkCfg.speed,
+          size: milestoneSparkCfg.size,
+          kind: 'spark',
+          spreadAngle: milestoneSparkCfg.spreadAngle,
+          life: milestoneSparkCfg.life
+        });
       }
     }
   }
@@ -235,6 +292,7 @@ export class GameCore {
     this.enemies = [...this.map.enemies];
     this.props = [...this.map.props];
     this.projectiles = [];
+    this.particles = [];
     this.environmentalSystem.clear();
 
     this.player.pos = { ...this.map.playerSpawn };
@@ -702,11 +760,16 @@ export class GameCore {
 
     // Hit Enemies
     let hitCount = 0;
+    let lastImpactPos: Vector2D | undefined;
+    const hitActionType: 'light' | 'heavy' = action === 'heavy' ? 'heavy' : 'light';
+    const attackSparkCfg = getAttackSparkConfig(hitActionType);
+
     for (const enemy of this.enemies) {
       if (enemy.state === 'ko') continue;
       const dist = Math.hypot(enemy.pos.x - hx, enemy.pos.y - hy);
       if (dist <= hitRadius + 8) {
         hitCount++;
+        lastImpactPos = { x: enemy.pos.x, y: enemy.pos.y };
         const kbImpulse = action === 'heavy' ? 280 : 160;
         const { damageDealt, killed } = this.applyDamageToEnemy(
           enemy,
@@ -715,6 +778,22 @@ export class GameCore {
           kbImpulse,
           this.player.pos
         );
+
+        // Directional hit sparks (blue for light, orange for heavy)
+        this.emit({
+          type: 'particle',
+          x: enemy.pos.x,
+          y: enemy.pos.y,
+          color: attackSparkCfg.color,
+          count: attackSparkCfg.count,
+          speed: attackSparkCfg.speed,
+          size: attackSparkCfg.size,
+          kind: 'spark',
+          directionX: enemy.pos.x - this.player.pos.x,
+          directionY: enemy.pos.y - this.player.pos.y,
+          spreadAngle: attackSparkCfg.spreadAngle,
+          life: attackSparkCfg.life
+        });
 
         if (action === 'heavy') {
           this.emit({ type: 'hitstop', duration: 0.06 });
@@ -746,7 +825,7 @@ export class GameCore {
 
     // Combo streak update
     if (hitCount > 0) {
-      this.advanceComboStreak(hitCount);
+      this.advanceComboStreak(hitCount, 1.4, lastImpactPos);
     }
 
     // Kinetic Dynamo bonus
@@ -1004,10 +1083,15 @@ export class GameCore {
     }
 
     // 6. Update Particles
+    const sparkDrag = Math.pow(0.08, dt);
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const part = this.particles[i];
       part.x += part.vx * dt;
       part.y += part.vy * dt;
+      if (part.kind === 'spark') {
+        part.vx *= sparkDrag;
+        part.vy *= sparkDrag;
+      }
       part.life -= dt;
       if (part.life <= 0) {
         this.particles.splice(i, 1);

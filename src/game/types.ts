@@ -163,6 +163,7 @@ export interface Particle {
   maxLife: number;
   color: string;
   size: number;
+  kind?: 'default' | 'spark';
 }
 
 export interface FloatingText {
@@ -239,7 +240,20 @@ export type GameEvent =
   | { type: 'track'; trackKey: AudioTrackKey }
   | { type: 'shake'; amount: number }
   | { type: 'hitstop'; duration: number }
-  | { type: 'particle'; x: number; y: number; color: string; count?: number; speed?: number; size?: number }
+  | {
+      type: 'particle';
+      x: number;
+      y: number;
+      color: string;
+      count?: number;
+      speed?: number;
+      size?: number;
+      kind?: 'default' | 'spark';
+      directionX?: number;
+      directionY?: number;
+      spreadAngle?: number;
+      life?: number;
+    }
   | { type: 'floatText'; x: number; y: number; text: string; color?: string }
   | { type: 'sectorChange'; sectorId: number; nameUk: string }
   | { type: 'stateChange'; newState: GameState }

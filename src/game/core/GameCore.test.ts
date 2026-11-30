@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameCore } from './GameCore';
+import { HIT_SPARK_COLORS } from '../systems/combat';
 
 test('GameCore initializes with Sector 1 and default stats', () => {
   const core = new GameCore();
@@ -503,4 +504,80 @@ test('GameCore triggers scaled screenShake on high-tier combo milestones (14+ an
   core.screenShake = 10;
   core.update(0.2, { moveX: 0, moveY: 0, actions: [] }); // 10 - 0.2 * 25 = 5
   assert.equal(core.screenShake, 5);
+});
+
+test('GameCore populates colored directional spark particles directly on light, heavy, and high-tier milestone hits', () => {
+  const core = new GameCore();
+  core.start();
+
+  const drone = core.enemies.find((e) => e.type === 'drone_swarmer')!;
+  assert.ok(drone);
+  drone.hp = 9999;
+  drone.maxHp = 9999;
+  drone.state = 'stunned';
+  core.player.invulnTimer = 999;
+
+  const align = () => {
+    core.player.stats.stamina = 100;
+    drone.vel = { x: 0, y: 0 };
+    core.player.pos.x = drone.pos.x - 10;
+    core.player.pos.y = drone.pos.y;
+    core.player.dir = 'right';
+  };
+
+  // 1. Light attack spawns electric-blue sparks directly in core.particles
+  core.particles = [];
+  align();
+  core.executeAction('light');
+  const lightSparks = core.particles.filter(
+    (p) => p.kind === 'spark' && p.color === HIT_SPARK_COLORS.light
+  );
+  assert.equal(lightSparks.length, 8);
+  assert.ok(lightSparks.every((p) => p.vx > 0)); // directional cone away from player
+
+  // 2. Heavy attack spawns molten-orange sparks directly in core.particles
+  core.particles = [];
+  align();
+  core.executeAction('heavy');
+  const heavySparks = core.particles.filter(
+    (p) => p.kind === 'spark' && p.color === HIT_SPARK_COLORS.heavy
+  );
+  assert.equal(heavySparks.length, 14);
+
+  // 3. Reaching tier 4 (14 hits) spawns golden milestone sparks alongside attack sparks
+  for (let i = 3; i <= 13; i++) {
+    align();
+    core.executeAction('light');
+  }
+  core.particles = [];
+  align();
+  core.executeAction('light'); // hit 14
+  assert.equal(core.player.highestComboTier, 4);
+  const tier4GoldSparks = core.particles.filter(
+    (p) => p.kind === 'spark' && p.color === HIT_SPARK_COLORS.milestone
+  );
+  assert.equal(tier4GoldSparks.length, 16);
+
+  // 4. Reaching tier 5 (20 hits) spawns denser golden burst
+  for (let i = 15; i <= 19; i++) {
+    align();
+    core.executeAction('light');
+  }
+  core.particles = [];
+  align();
+  core.executeAction('light'); // hit 20
+  assert.equal(core.player.highestComboTier, 5);
+  const tier5GoldSparks = core.particles.filter(
+    (p) => p.kind === 'spark' && p.color === HIT_SPARK_COLORS.milestone
+  );
+  assert.equal(tier5GoldSparks.length, 24);
+
+  // 5. Spark drag slows particles during update and expires them cleanly
+  const initialSpeed = Math.hypot(tier5GoldSparks[0].vx, tier5GoldSparks[0].vy);
+  core.update(0.1, { moveX: 0, moveY: 0, actions: [] });
+  const slowedSpeed = Math.hypot(tier5GoldSparks[0].vx, tier5GoldSparks[0].vy);
+  assert.ok(slowedSpeed < initialSpeed);
+
+  core.update(1.0, { moveX: 0, moveY: 0, actions: [] });
+  assert.equal(core.particles.length, 0);
 });

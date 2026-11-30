@@ -571,10 +571,33 @@ export class PixelRenderer {
   private renderParticles(ctx: CanvasRenderingContext2D, particles: Particle[], camX: number, camY: number) {
     for (const p of particles) {
       if (p.life <= 0) continue;
-      const alpha = p.life / p.maxLife;
-      ctx.fillStyle = p.color;
-      ctx.globalAlpha = alpha;
-      ctx.fillRect(Math.round(p.x - camX), Math.round(p.y - camY), p.size, p.size);
+      const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+      const sx = p.x - camX;
+      const sy = p.y - camY;
+
+      if (p.kind === 'spark') {
+        const speed = Math.hypot(p.vx, p.vy);
+        const nx = speed > 0.01 ? p.vx / speed : 1;
+        const ny = speed > 0.01 ? p.vy / speed : 0;
+        const streakLen = Math.max(2.5, Math.min(9, speed * 0.035));
+
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1, p.size * 0.8);
+        ctx.beginPath();
+        ctx.moveTo(sx - nx * streakLen, sy - ny * streakLen);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        // Bright white-hot spark core tip
+        ctx.globalAlpha = Math.min(1, alpha * 1.15);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, 2, 2);
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(Math.round(sx), Math.round(sy), p.size, p.size);
+      }
     }
     ctx.globalAlpha = 1.0;
   }

@@ -10,7 +10,10 @@ import {
   isComboTimerLow,
   getComboTimerRatio,
   getComboDepletionColor,
-  getComboMilestoneShakeAmount
+  getComboMilestoneShakeAmount,
+  HIT_SPARK_COLORS,
+  getAttackSparkConfig,
+  getComboMilestoneSparkConfig
 } from './combat';
 
 test('combo system transitions light1 -> light2 -> heavy finisher', () => {
@@ -163,4 +166,28 @@ test('getComboTimerRatio clamps 0..1 and getComboDepletionColor switches crisply
   // Strictly below 30% (> 0) -> orange
   assert.equal(getComboDepletionColor(0.659, 2.2), 'orange');
   assert.equal(getComboDepletionColor(0.1, 2.2), 'orange');
+});
+
+test('attack and milestone spark configurations return blue light, orange heavy, and golden 14+/20+ sparks', () => {
+  const lightCfg = getAttackSparkConfig('light');
+  assert.equal(lightCfg.color, HIT_SPARK_COLORS.light);
+  assert.equal(lightCfg.count, 8);
+
+  const heavyCfg = getAttackSparkConfig('heavy');
+  assert.equal(heavyCfg.color, HIT_SPARK_COLORS.heavy);
+  assert.ok(heavyCfg.count > lightCfg.count);
+  assert.ok(heavyCfg.speed > lightCfg.speed);
+
+  assert.equal(getComboMilestoneSparkConfig(2), null);
+  assert.equal(getComboMilestoneSparkConfig(3), null);
+
+  const tier4Cfg = getComboMilestoneSparkConfig(4);
+  assert.ok(tier4Cfg);
+  assert.equal(tier4Cfg.color, HIT_SPARK_COLORS.milestone);
+  assert.equal(tier4Cfg.count, 16);
+
+  const tier5Cfg = getComboMilestoneSparkConfig(5);
+  assert.ok(tier5Cfg);
+  assert.equal(tier5Cfg.color, HIT_SPARK_COLORS.milestone);
+  assert.equal(tier5Cfg.count, 24);
 });
