@@ -3,7 +3,7 @@
  * Pure calculation logic for combos, damage, knockback, and stamina
  */
 
-import { AttackPhase, WeaponData, WeaponType, ImplantData } from '../types';
+import { AttackPhase, EnemyEntity, EnemyType, WeaponData, WeaponType, ImplantData } from '../types';
 
 export const WEAPONS_CATALOG: Record<WeaponType, WeaponData> = {
   wrench: {
@@ -440,4 +440,47 @@ export function getComboMilestoneSparkConfig(tier: number): SparkBurstConfig | n
     };
   }
   return null;
+}
+
+export const STAGGER_HP_THRESHOLD_RATIO = 0.25;
+export const STAGGER_DURATION_STANDARD = 0.45;
+export const STAGGER_DURATION_BOSS = 0.25;
+
+export interface StaggerEvaluation {
+  shouldStagger: boolean;
+  duration: number;
+}
+
+/**
+ * Evaluates whether a surviving enemy should enter the short 'stagger' state on a heavy hit.
+ * Interrupts current actions when remaining HP stays strictly above 25% of maxHp,
+ * while avoiding downgrading longer active 'stunned' windows (e.g., parry/EMP).
+ */
+export function evaluateHeavyAttackStagger(params: {
+  action: 'light' | 'heavy';
+  enemyType: EnemyType;
+  enemyState: EnemyEntity['state'];
+  enemyStateTimer: number;
+  remainingHp: number;
+  maxHp: number;
+}): StaggerEvaluation {
+  const { action, enemyType, enemyState, enemyStateTimer, remainingHp, maxHp } = params;
+
+  if (action !== 'heavy' || enemyState === 'ko' || maxHp <= 0 || remainingHp <= 0) {
+    return { shouldStagger: false, duration: 0 };
+  }
+
+  if (remainingHp <= maxHp * STAGGER_HP_THRESHOLD_RATIO) {
+    return { shouldStagger: false, duration: 0 };
+  }
+
+  const duration =
+    enemyType === 'warden_boss' ? STAGGER_DURATION_BOSS : STAGGER_DURATION_STANDARD;
+
+  // Preserve longer active parry/EMP stuns instead of shortening them to stagger
+  if (enemyState === 'stunned' && enemyStateTimer > duration) {
+    return { shouldStagger: false, duration: 0 };
+  }
+
+  return { shouldStagger: true, duration };
 }

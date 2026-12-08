@@ -144,3 +144,76 @@ test('ranged sentry advances through windup to projectile spawn', () => {
   assert.equal(projectiles[0].owner, 'enemy');
   assert.ok(events.some((e) => e.type === 'sfx' && e.sound === 'laser'));
 });
+
+test('staggered sentry skips projectile attack and transitions back to idle when stagger expires', () => {
+  const ai = new EnemyAISystem();
+  const sentry: EnemyEntity = {
+    id: 3,
+    type: 'sentry_ranged',
+    pos: { x: 100, y: 100 },
+    vel: { x: 60, y: 0 },
+    hp: 40,
+    maxHp: 45,
+    speed: 0.5,
+    damage: 15,
+    dir: 'left',
+    state: 'stagger',
+    stateTimer: 0.45,
+    windupTimer: 0,
+    invulnTimer: 0.1
+  };
+
+  const player: PlayerEntity = {
+    pos: { x: 140, y: 100 },
+    vel: { x: 0, y: 0 },
+    dir: 'left',
+    stats: {
+      hp: 100,
+      maxHp: 100,
+      stamina: 100,
+      maxStamina: 100,
+      scrap: 0,
+      equippedWeapon: 'wrench',
+      equippedImplants: [],
+      inventory: []
+    },
+    attackPhase: 'none',
+    attackTimer: 0,
+    attackCooldown: 0,
+    comboCount: 0,
+    comboTimer: 0,
+    invulnTimer: 0,
+    isParrying: false,
+    parryTimer: 0,
+    parryCooldown: 0,
+    isDashing: false,
+    dashTimer: 0
+  };
+
+  const projectiles: Projectile[] = [];
+  const events: GameEvent[] = [];
+
+  // During stagger, enemy does not start windup or fire projectiles
+  ai.update([sentry], {
+    dt: 0.25,
+    player,
+    projectiles,
+    events,
+    applyDamageToPlayer: () => false
+  });
+  assert.equal(sentry.state, 'stagger');
+  assert.ok(sentry.stateTimer > 0.19 && sentry.stateTimer < 0.21);
+  assert.equal(projectiles.length, 0);
+  assert.ok(sentry.pos.x > 100); // knockback still integrates smoothly
+
+  // Once stagger expires, enemy recovers cleanly to idle
+  ai.update([sentry], {
+    dt: 0.25,
+    player,
+    projectiles,
+    events,
+    applyDamageToPlayer: () => false
+  });
+  assert.equal(sentry.state, 'idle');
+  assert.equal(sentry.stateTimer, 0);
+});

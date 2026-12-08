@@ -13,7 +13,10 @@ import {
   getComboMilestoneShakeAmount,
   HIT_SPARK_COLORS,
   getAttackSparkConfig,
-  getComboMilestoneSparkConfig
+  getComboMilestoneSparkConfig,
+  evaluateHeavyAttackStagger,
+  STAGGER_DURATION_STANDARD,
+  STAGGER_DURATION_BOSS
 } from './combat';
 
 test('combo system transitions light1 -> light2 -> heavy finisher', () => {
@@ -190,4 +193,63 @@ test('attack and milestone spark configurations return blue light, orange heavy,
   assert.ok(tier5Cfg);
   assert.equal(tier5Cfg.color, HIT_SPARK_COLORS.milestone);
   assert.equal(tier5Cfg.count, 24);
+});
+
+test('evaluateHeavyAttackStagger gates by heavy attack, >25% remaining HP, boss duration, and stun preservation', () => {
+  // Heavy attack above 25% HP -> standard 0.45s stagger
+  const standard = evaluateHeavyAttackStagger({
+    action: 'heavy',
+    enemyType: 'enforcer_heavy',
+    enemyState: 'windup',
+    enemyStateTimer: 0,
+    remainingHp: 26,
+    maxHp: 100
+  });
+  assert.equal(standard.shouldStagger, true);
+  assert.equal(standard.duration, STAGGER_DURATION_STANDARD);
+
+  // Exact 25% boundary or below -> no stagger
+  const atThreshold = evaluateHeavyAttackStagger({
+    action: 'heavy',
+    enemyType: 'enforcer_heavy',
+    enemyState: 'windup',
+    enemyStateTimer: 0,
+    remainingHp: 25,
+    maxHp: 100
+  });
+  assert.equal(atThreshold.shouldStagger, false);
+
+  // Light attack -> never staggers
+  const lightHit = evaluateHeavyAttackStagger({
+    action: 'light',
+    enemyType: 'drone_swarmer',
+    enemyState: 'chase',
+    enemyStateTimer: 0,
+    remainingHp: 90,
+    maxHp: 100
+  });
+  assert.equal(lightHit.shouldStagger, false);
+
+  // Boss -> shorter 0.25s stagger above 25% HP
+  const bossHit = evaluateHeavyAttackStagger({
+    action: 'heavy',
+    enemyType: 'warden_boss',
+    enemyState: 'idle',
+    enemyStateTimer: 1.0,
+    remainingHp: 200,
+    maxHp: 500
+  });
+  assert.equal(bossHit.shouldStagger, true);
+  assert.equal(bossHit.duration, STAGGER_DURATION_BOSS);
+
+  // Preserve longer parry/EMP stun instead of overwriting with shorter stagger
+  const longStun = evaluateHeavyAttackStagger({
+    action: 'heavy',
+    enemyType: 'sentry_ranged',
+    enemyState: 'stunned',
+    enemyStateTimer: 1.2,
+    remainingHp: 40,
+    maxHp: 45
+  });
+  assert.equal(longStun.shouldStagger, false);
 });

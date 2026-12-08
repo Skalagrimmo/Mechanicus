@@ -581,3 +581,75 @@ test('GameCore populates colored directional spark particles directly on light, 
   core.update(1.0, { moveX: 0, moveY: 0, actions: [] });
   assert.equal(core.particles.length, 0);
 });
+
+test('GameCore heavy attacks trigger stagger and interrupt active actions only above 25% remaining HP', () => {
+  const core = new GameCore();
+  core.start();
+
+  // Pick a sentry enemy and simulate an active ranged laser windup
+  const sentry = core.enemies.find((e) => e.type === 'sentry_ranged') || core.enemies[0];
+  assert.ok(sentry);
+  sentry.type = 'sentry_ranged';
+  sentry.maxHp = 100;
+  sentry.hp = 80;
+  sentry.state = 'windup';
+  sentry.windupTimer = 0.6;
+  sentry.telegraphPos = { x: sentry.pos.x - 40, y: sentry.pos.y };
+
+  // 1. Light attack does NOT trigger stagger or interrupt windup
+  core.player.stats.stamina = 100;
+  core.player.pos.x = sentry.pos.x - 10;
+  core.player.pos.y = sentry.pos.y;
+  core.player.dir = 'right';
+  core.executeAction('light');
+  assert.equal(sentry.state, 'windup');
+  assert.ok(sentry.telegraphPos !== undefined);
+
+  // 2. Heavy attack leaving remaining HP > 25% interrupts windup -> 'stagger' (0.45s) and spawns amber sparks
+  core.particles = [];
+  core.player.stats.stamina = 100;
+  core.player.comboTimer = 0; // raw heavy (1.5x * 18 = 27 damage -> 62 - 27 = 35 HP > 25%)
+  sentry.vel = { x: 0, y: 0 };
+  core.player.pos.x = sentry.pos.x - 10;
+  core.player.pos.y = sentry.pos.y;
+  core.player.dir = 'right';
+  core.executeAction('heavy');
+
+  assert.equal(sentry.state, 'stagger');
+  assert.equal(sentry.stateTimer, 0.45);
+  assert.equal(sentry.windupTimer, 0);
+  assert.equal(sentry.telegraphPos, undefined);
+  assert.ok(sentry.hp > sentry.maxHp * 0.25);
+  const staggerSparks = core.particles.filter(
+    (p) => p.kind === 'spark' && p.color === '#f59e0b'
+  );
+  assert.equal(staggerSparks.length, 8);
+
+  // 3. Heavy attack leaving remaining HP <= 25% does NOT trigger stagger
+  sentry.state = 'windup';
+  sentry.windupTimer = 0.7;
+  sentry.hp = 45; // raw heavy deals 27 -> remaining 18 <= 25
+  sentry.vel = { x: 0, y: 0 };
+  core.player.stats.stamina = 100;
+  core.player.comboTimer = 0;
+  core.player.pos.x = sentry.pos.x - 10;
+  core.player.pos.y = sentry.pos.y;
+  core.executeAction('heavy');
+  assert.ok(sentry.hp <= sentry.maxHp * 0.25);
+  assert.equal(sentry.state, 'windup');
+
+  // 4. Boss enemy enters shorter 0.25s stagger on heavy hit above 25% HP
+  sentry.type = 'warden_boss';
+  sentry.maxHp = 500;
+  sentry.hp = 450;
+  sentry.state = 'attack';
+  sentry.stateTimer = 0.8;
+  sentry.vel = { x: 0, y: 0 };
+  core.player.stats.stamina = 100;
+  core.player.comboTimer = 0;
+  core.player.pos.x = sentry.pos.x - 10;
+  core.player.pos.y = sentry.pos.y;
+  core.executeAction('heavy');
+  assert.equal(sentry.state, 'stagger');
+  assert.equal(sentry.stateTimer, 0.25);
+});

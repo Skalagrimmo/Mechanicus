@@ -102,7 +102,7 @@ export interface EnemyEntity {
   speed: number;
   damage: number;
   dir: Direction;
-  state: 'idle' | 'chase' | 'windup' | 'attack' | 'stunned' | 'ko';
+  state: 'idle' | 'chase' | 'windup' | 'attack' | 'stunned' | 'stagger' | 'ko';
   stateTimer: number;
   windupTimer: number;
   telegraphPos?: Vector2D;

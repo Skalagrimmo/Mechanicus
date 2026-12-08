@@ -357,7 +357,9 @@ export class PixelRenderer {
         continue;
       }
 
-      const sx = Math.round(e.pos.x - camX);
+      const isStaggered = e.state === 'stagger';
+      const recoilX = isStaggered ? Math.round(Math.sin(time * 55 + e.id) * 2) : 0;
+      const sx = Math.round(e.pos.x - camX) + recoilX;
       const sy = Math.round(e.pos.y - camY);
 
       // Hit flash
@@ -465,6 +467,19 @@ export class PixelRenderer {
           ctx.fillStyle = '#fef08a';
           ctx.fillRect(sx - 3, sy - 14, 6, 2);
         }
+      }
+
+      // Stagger recoil highlight and corner pixel sparks
+      if (isStaggered) {
+        const radius = e.type === 'warden_boss' ? 18 : 11;
+        ctx.strokeStyle = Math.floor(time * 24) % 2 === 0 ? '#f59e0b' : '#f97316';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx - radius, sy - radius, radius * 2, radius * 2);
+
+        const sparkJitter = Math.round(Math.cos(time * 40 + e.id) * 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(sx - radius - 2, sy - 2 + sparkJitter, 2, 2);
+        ctx.fillRect(sx + radius, sy - sparkJitter, 2, 2);
       }
     }
   }

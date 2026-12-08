@@ -34,7 +34,8 @@ import {
   isComboTimerLow,
   getComboMilestoneShakeAmount,
   getAttackSparkConfig,
-  getComboMilestoneSparkConfig
+  getComboMilestoneSparkConfig,
+  evaluateHeavyAttackStagger
 } from '../systems/combat';
 import { getElementalDamageMultiplier } from '../systems/elemental';
 import { EnvironmentalSystem } from '../systems/environmental';
@@ -800,6 +801,34 @@ export class GameCore {
           this.emit({ type: 'shake', amount: 4 });
           this.emit({ type: 'sfx', sound: 'heavy_hit' });
           if (!killed) {
+            const stagger = evaluateHeavyAttackStagger({
+              action: 'heavy',
+              enemyType: enemy.type,
+              enemyState: enemy.state,
+              enemyStateTimer: enemy.stateTimer,
+              remainingHp: enemy.hp,
+              maxHp: enemy.maxHp
+            });
+            if (stagger.shouldStagger) {
+              enemy.state = 'stagger';
+              enemy.stateTimer = stagger.duration;
+              enemy.windupTimer = 0;
+              enemy.telegraphPos = undefined;
+
+              this.emit({
+                type: 'particle',
+                x: enemy.pos.x,
+                y: enemy.pos.y,
+                color: '#f59e0b',
+                count: 8,
+                speed: 200,
+                size: 2,
+                kind: 'spark',
+                spreadAngle: Math.PI * 2,
+                life: 0.3
+              });
+            }
+
             this.emit({
               type: 'floatText',
               x: enemy.pos.x,

@@ -43,11 +43,12 @@ export class EnemyAISystem {
       enemy.vel.x *= friction;
       enemy.vel.y *= friction;
 
-      // Stunned check (from parry, EMP, freeze, or shock)
-      if (enemy.state === 'stunned') {
+      // Stunned / Staggered check (stun from parry, EMP, freeze, shock; stagger from heavy hit)
+      if (enemy.state === 'stunned' || enemy.state === 'stagger') {
         enemy.stateTimer -= dt;
         if (enemy.stateTimer <= 0) {
           enemy.state = 'idle';
+          enemy.stateTimer = enemy.type === 'warden_boss' ? 0.45 : 0;
         }
         continue;
       }
