@@ -1,5 +1,5 @@
 // Service Worker for MECHANICUS PWA offline functionality
-const CACHE_NAME = 'mechanicus-v2';
+const CACHE_NAME = 'mechanicus-v3-atlas';
 const CORE_STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -9,7 +9,9 @@ const CORE_STATIC_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(CORE_STATIC_ASSETS);
+      return cache.addAll(CORE_STATIC_ASSETS).then(() =>
+        cache.add('/assets/atlas/industrial-v1.png').catch(() => undefined)
+      );
     })
   );
   self.skipWaiting();

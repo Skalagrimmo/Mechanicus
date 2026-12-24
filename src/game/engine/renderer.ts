@@ -5,6 +5,7 @@
  */
 
 import { SectorMap, TILE_SIZE } from './world';
+import { SpriteAtlas, tileFrame, propFrame, playerFrame, enemyFrame } from './spriteAtlas';
 import { PlayerEntity, EnemyEntity, WorldProp, Projectile, EnvironmentalHazard, Particle, FloatingText } from '../types';
 
 export const VIRTUAL_WIDTH = 384;
@@ -25,6 +26,8 @@ export interface RenderState {
   weatherTimer: number;
   hitstopTimer: number;
   showCRT: boolean;
+  /** False forces the original procedural pixel art. */
+  useAtlas?: boolean;
   gameTime: number;
 }
 
@@ -33,6 +36,12 @@ export class PixelRenderer {
   private offscreenCtx: CanvasRenderingContext2D;
   private lightCanvas: HTMLCanvasElement;
   private lightCtx: CanvasRenderingContext2D;
+  private atlas = new SpriteAtlas();
+  private useAtlas = true;
+
+  private drawSprite(ctx: CanvasRenderingContext2D, name: string, x: number, y: number): boolean {
+    return this.useAtlas && this.atlas.draw(ctx, name, x, y);
+  }
 
   constructor() {
     this.offscreenCanvas = document.createElement('canvas');
@@ -48,6 +57,7 @@ export class PixelRenderer {
   }
 
   public render(targetCtx: CanvasRenderingContext2D, targetWidth: number, targetHeight: number, state: RenderState) {
+    this.useAtlas = state.useAtlas !== false;
     const ctx = this.offscreenCtx;
     ctx.imageSmoothingEnabled = false;
 
@@ -126,6 +136,8 @@ export class PixelRenderer {
         const tile = map.tiles[y][x];
         const screenX = x * TILE_SIZE - camX;
         const screenY = y * TILE_SIZE - camY;
+
+        if (this.useAtlas && this.drawSprite(ctx, tileFrame(tile, x, y, time), screenX, screenY)) continue;
 
         switch (tile) {
           case 'floor_concrete':
@@ -247,6 +259,8 @@ export class PixelRenderer {
       const sx = Math.round(p.pos.x - camX);
       const sy = Math.round(p.pos.y - camY);
 
+      if (this.useAtlas && this.drawSprite(ctx, propFrame(p, time), sx, sy)) continue;
+
       switch (p.type) {
         case 'barrel_oil': {
           const isIgnited = p.state === 'ignited';
@@ -352,8 +366,10 @@ export class PixelRenderer {
         // KO dissolve effect
         const sx = Math.round(e.pos.x - camX);
         const sy = Math.round(e.pos.y - camY);
-        ctx.fillStyle = '#475569';
-        ctx.fillRect(sx - 6, sy - 2, 12, 4);
+        if (!this.useAtlas || !this.drawSprite(ctx, enemyFrame(e, time), sx, sy)) {
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(sx - 6, sy - 2, 12, 4);
+        }
         continue;
       }
 
@@ -394,7 +410,8 @@ export class PixelRenderer {
       ctx.fillStyle = e.type === 'warden_boss' ? '#dc2626' : '#ef4444';
       ctx.fillRect(sx - barW / 2, sy - (e.type === 'warden_boss' ? 24 : 14), barW * hpPct, 3);
 
-      switch (e.type) {
+      const spriteY = e.type === 'drone_swarmer' ? sy + Math.sin(time * 8 + e.id) * 2 : sy;
+      if (!this.useAtlas || !this.drawSprite(ctx, enemyFrame(e, time), sx, spriteY)) switch (e.type) {
         case 'drone_swarmer': {
           const hoverY = Math.sin(time * 8 + e.id) * 2;
           ctx.fillStyle = isHit ? '#ffffff' : '#64748b';
@@ -512,34 +529,37 @@ export class PixelRenderer {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
     ctx.fillRect(sx - 6, sy + 6, 12, 4);
 
-    // Engineer Torso (16-bit cybernetic suit)
-    ctx.fillStyle = '#0f766e'; // Teal industrial jacket
-    ctx.fillRect(sx - 5, sy - 6, 10, 11);
-
-    // Heavy hydraulic backpack / dynamo
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(sx - 4, sy - 7, 8, 4);
-    ctx.fillStyle = '#06b6d4';
-    ctx.fillRect(sx - 2, sy - 6, 4, 2); // Dynamo light
-
-    // Cybernetic visor head
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(sx - 4, sy - 11, 8, 6);
-    ctx.fillStyle = '#22d3ee'; // Cyan ocular visor
-    if (player.dir === 'right') {
-      ctx.fillRect(sx + 1, sy - 9, 3, 2);
-    } else if (player.dir === 'left') {
-      ctx.fillRect(sx - 4, sy - 9, 3, 2);
-    } else {
-      ctx.fillRect(sx - 3, sy - 9, 6, 2);
-    }
-
-    // Legs walk cycle
     const isMoving = Math.abs(player.vel.x) > 0.1 || Math.abs(player.vel.y) > 0.1;
-    const legOffset = isMoving ? Math.sin(time * 16) * 3 : 0;
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(sx - 4, sy + 5 + legOffset, 3, 4);
-    ctx.fillRect(sx + 1, sy + 5 - legOffset, 3, 4);
+    if (!this.useAtlas || !this.drawSprite(ctx, playerFrame(player.dir, isMoving, time), sx, sy)) {
+      // Engineer Torso (16-bit cybernetic suit)
+      ctx.fillStyle = '#0f766e'; // Teal industrial jacket
+      ctx.fillRect(sx - 5, sy - 6, 10, 11);
+
+      // Heavy hydraulic backpack / dynamo
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(sx - 4, sy - 7, 8, 4);
+      ctx.fillStyle = '#06b6d4';
+      ctx.fillRect(sx - 2, sy - 6, 4, 2); // Dynamo light
+
+      // Cybernetic visor head
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(sx - 4, sy - 11, 8, 6);
+      ctx.fillStyle = '#22d3ee'; // Cyan ocular visor
+      if (player.dir === 'right') {
+        ctx.fillRect(sx + 1, sy - 9, 3, 2);
+      } else if (player.dir === 'left') {
+        ctx.fillRect(sx - 4, sy - 9, 3, 2);
+      } else {
+        ctx.fillRect(sx - 3, sy - 9, 6, 2);
+      }
+
+      // Legs walk cycle
+      const legOffset = isMoving ? Math.sin(time * 16) * 3 : 0;
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(sx - 4, sy + 5 + legOffset, 3, 4);
+      ctx.fillRect(sx + 1, sy + 5 - legOffset, 3, 4);
+
+    }
 
     // Weapon Swing Arc
     if (player.attackPhase !== 'none' && player.attackPhase !== 'dash' && player.attackPhase !== 'parry') {

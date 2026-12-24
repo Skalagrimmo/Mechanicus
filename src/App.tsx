@@ -30,6 +30,7 @@ export default function App() {
   // High-level App UI States
   const [gameState, setGameState] = useState<GameState>('title');
   const [showCRT, setShowCRT] = useState<boolean>(true);
+  const [useAtlas, setUseAtlas] = useState(true);
   const [isHandheldMode, setIsHandheldMode] = useState<boolean>(false);
   const [isInventoryOpen, setIsInventoryOpen] = useState<boolean>(false);
   const [isJukeboxOpen, setIsJukeboxOpen] = useState<boolean>(false);
@@ -228,6 +229,7 @@ export default function App() {
             weatherTimer: core.gameTime,
             hitstopTimer: core.hitstopTimer,
             showCRT,
+            useAtlas,
             gameTime: core.gameTime
           });
         }
@@ -238,7 +240,7 @@ export default function App() {
 
     animId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(animId);
-  }, [gameState, showCRT]);
+  }, [gameState, showCRT, useAtlas]);
 
   // Canvas resize listener
   useEffect(() => {
@@ -315,6 +317,8 @@ export default function App() {
             objectiveUk={objectiveUk}
             isPaused={false}
             showCRT={showCRT}
+            useAtlas={useAtlas}
+            onToggleAtlas={() => setUseAtlas(previous => !previous)}
             isHandheldMode={isHandheldMode}
             comboData={comboData}
             comboAnnouncement={comboAnnouncement}

@@ -18,6 +18,8 @@ interface HUDProps {
   objectiveUk: string;
   isPaused: boolean;
   showCRT: boolean;
+  useAtlas: boolean;
+  onToggleAtlas: () => void;
   isHandheldMode?: boolean;
   comboData?: {
     streak: number;
@@ -42,6 +44,8 @@ export const HUD: React.FC<HUDProps> = ({
   audioBands,
   objectiveUk,
   showCRT,
+  useAtlas,
+  onToggleAtlas,
   isHandheldMode,
   comboData,
   comboAnnouncement = null,
@@ -166,6 +170,16 @@ export const HUD: React.FC<HUDProps> = ({
             >
               <span className="text-[10px]">🎮</span>
               <span className="hidden lg:inline font-mono text-[10px]">КОНСОЛЬ</span>
+            </button>
+
+            <button
+              onClick={onToggleAtlas}
+              title="Перемкнути атласну та процедурну графіку"
+              aria-label="Атласна графіка"
+              aria-pressed={useAtlas}
+              className={`rounded border px-2 py-1 font-mono text-[10px] transition-colors ${useAtlas ? 'border-teal-500 bg-teal-950/80 text-teal-200' : 'border-slate-800 bg-slate-900/80 text-slate-300'}`}
+            >
+              {useAtlas ? 'ART' : 'PIX'}
             </button>
 
             <button
