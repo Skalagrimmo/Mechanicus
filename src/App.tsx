@@ -7,7 +7,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { GameState, AudioTrackKey, SectorInfo, WeaponType, ComboAnnouncement } from './game/types';
 import { GameCore } from './game/core/GameCore';
-import { PixelRenderer } from './game/engine/renderer';
+import { PixelRenderer, VIRTUAL_WIDTH, VIRTUAL_HEIGHT } from './game/engine/renderer';
+import { FrameMeter, type FrameStats } from './game/engine/frameMeter';
 import { InputAdapter } from './adapters/inputAdapter';
 import { audioManager, SOUNDTRACK_TRACKS } from './game/audio/audioManager';
 import { HUD } from './components/HUD';
@@ -45,6 +46,10 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>('title');
   const [showCRT, setShowCRT] = useState<boolean>(true);
   const [useAtlas, setUseAtlas] = useState(true);
+  const [showPerf, setShowPerf] = useState(() => isNativeApp() || new URLSearchParams(location.search).get('perf') === '1');
+  const [perfStats, setPerfStats] = useState<FrameStats | null>(null);
+  const showPerfRef = useRef(showPerf);
+  showPerfRef.current = showPerf;
   const [isHandheldMode, setIsHandheldMode] = useState<boolean>(false);
   const [isInventoryOpen, setIsInventoryOpen] = useState<boolean>(false);
   const [isJukeboxOpen, setIsJukeboxOpen] = useState<boolean>(false);
@@ -211,31 +216,22 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  // Audio frequency updater for UI visualizer
+  // One HUD update per tick. Do not sample the hidden equalizer on mobile.
   useEffect(() => {
+    if (gameState !== 'playing') return;
     const interval = setInterval(() => {
-      if (gameState === 'playing') {
+      setHudTick(t => t + 1);
+      const player = coreRef.current.player;
+      setComboData(prev => {
+        const streak = player.comboStreak || 0;
+        const timer = player.comboStreakTimer || 0;
+        const maxTimer = player.maxComboStreakTimer || 2.2;
+        return prev.streak === streak && prev.timer === timer && prev.maxTimer === maxTimer
+          ? prev : { ...prev, streak, timer, maxTimer };
+      });
+      if (!isNativeApp() && !window.matchMedia('(any-pointer: coarse), (max-width:800px), (max-height:540px)').matches) {
         const bands = optionalAudio(() => audioManager.getAudioFrequencyLevels());
         if (bands) setAudioBands(bands);
-      }
-    }, 100);
-    return () => clearInterval(interval);
-  }, [gameState]);
-
-  // Throttled HUD sync timer (10Hz)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (gameState === 'playing') {
-        setHudTick((t) => t + 1);
-        const player = coreRef.current.player;
-        if (player.comboStreakTimer !== undefined) {
-          setComboData((prev) => ({
-            ...prev,
-            streak: player.comboStreak || 0,
-            timer: player.comboStreakTimer || 0,
-            maxTimer: player.maxComboStreakTimer || 2.2
-          }));
-        }
       }
     }, 100);
     return () => clearInterval(interval);
@@ -253,12 +249,20 @@ export default function App() {
   useEffect(() => {
     if (gameState === 'title') return; // No hidden game loop behind the title.
     let animId: number;
-    let lastTime = performance.now();
+    let lastTime = 0;
+    const meter = new FrameMeter();
+    let measuring = false;
+    // The canvas is remounted on a handheld-mode change; this effect also reruns.
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d', { alpha: false });
 
     const loop = (now: number) => {
-      const rawDt = (now - lastTime) / 1000;
+      const frameMs = lastTime ? now - lastTime : 0;
       lastTime = now;
-      const dt = Math.min(rawDt, 0.05); // Clamped delta-time
+      const dt = Math.min(frameMs / 1000, 0.05); // Preserve existing simulation semantics.
+      const record = gameState === 'playing' && showPerfRef.current;
+      if (record !== measuring) { meter.reset(); measuring = record; }
+      const updateStart = record ? performance.now() : 0;
 
       if (gameState === 'playing') {
         // Poll input intent from keyboard, virtual controls, and Gamepad API
@@ -267,12 +271,11 @@ export default function App() {
         coreRef.current.update(dt, intent);
       }
 
-      // Render Frame to Canvas
-      if (canvasRef.current && rendererRef.current) {
-        const ctx = canvasRef.current.getContext('2d');
-        if (ctx) {
+      const drawStart = record ? performance.now() : 0;
+      // Render at native resolution; the browser compositor handles viewport scaling.
+      if (canvas && rendererRef.current && ctx) {
           const core = coreRef.current;
-          rendererRef.current.render(ctx, canvasRef.current.width, canvasRef.current.height, {
+          rendererRef.current.render(ctx, canvas.width, canvas.height, {
             map: core.map,
             player: core.player,
             enemies: core.enemies,
@@ -290,41 +293,20 @@ export default function App() {
             useAtlas,
             gameTime: core.gameTime
           });
-        }
+      }
+      if (record) {
+        const stats = meter.add(frameMs, drawStart - updateStart, performance.now() - drawStart);
+        if (stats) setPerfStats(stats);
       }
 
-      animId = requestAnimationFrame(loop);
+      // Pause, victory and game-over use a single static frame instead of
+      // continuing to redraw a frozen simulation at 60 Hz.
+      if (gameState === 'playing') animId = requestAnimationFrame(loop);
     };
 
     animId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(animId);
-  }, [gameState, showCRT, useAtlas]);
-
-  // Observe the actual canvas box, including mobile browser chrome, insets,
-  // orientation changes and switching between handheld and full-bleed mode.
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const container = canvas?.parentElement;
-    if (!canvas || !container) return;
-    const updateSize = () => {
-      const width = Math.round(container.clientWidth);
-      const height = Math.round(container.clientHeight);
-      if (width > 0 && height > 0 && (canvas.width !== width || canvas.height !== height)) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-    };
-    updateSize();
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : undefined;
-    observer?.observe(container);
-    window.addEventListener('resize', updateSize);
-    window.visualViewport?.addEventListener('resize', updateSize);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', updateSize);
-      window.visualViewport?.removeEventListener('resize', updateSize);
-    };
-  }, [isHandheldMode]);
+  }, [gameState, showCRT, useAtlas, isHandheldMode]);
 
   // Virtual buttons from ConsoleShell
   const handleConsoleButtonPress = useCallback((action: ControlAction | 'inventory' | 'pause') => {
@@ -355,6 +337,8 @@ export default function App() {
       <div className="game-viewport">
         <canvas
           ref={canvasRef}
+          width={VIRTUAL_WIDTH}
+          height={VIRTUAL_HEIGHT}
           className="game-canvas pixelated"
         />
 
@@ -385,6 +369,8 @@ export default function App() {
             isPaused={false}
             showCRT={showCRT}
             useAtlas={useAtlas}
+            showPerf={showPerf}
+            onTogglePerf={() => { setPerfStats(null); setShowPerf(v => !v); }}
             onToggleAtlas={() => setUseAtlas(previous => !previous)}
             isHandheldMode={isHandheldMode}
             comboData={comboData}
@@ -401,6 +387,17 @@ export default function App() {
             onOpenAndroidExport={() => setIsAndroidExportOpen(true)}
             onToggleHandheld={() => setIsHandheldMode(!isHandheldMode)}
           />
+        )}
+
+        {gameState === 'playing' && showPerf && (
+          <div className="perf-meter" data-perf="true" aria-live="off">
+            {perfStats ? (
+              <>
+                <span>FPS {perfStats.fps.toFixed(0)} · P95 {perfStats.p95Ms.toFixed(1)} ms · MAX {perfStats.maxMs.toFixed(0)}</span>
+                <span>CPU U {perfStats.updateMs.toFixed(1)} / D {perfStats.drawMs.toFixed(1)} ms · &gt;33 {perfStats.over33}/{perfStats.frames}</span>
+              </>
+            ) : <span>FPS · накопичення даних…</span>}
+          </div>
         )}
 
         {/* Pause Modal */}

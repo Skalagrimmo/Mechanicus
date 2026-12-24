@@ -54,7 +54,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <div className="title-header relative z-10 flex w-full items-center justify-between text-xs text-slate-400">
         <div className="flex items-center gap-2">
           <Terminal className="h-4 w-4 text-cyan-400" />
-          <span className="mono-font tracking-wider">SYSTEM-16 ENGINE · v0.2.1</span>
+          <span className="mono-font tracking-wider">SYSTEM-16 ENGINE · v0.2.2</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />

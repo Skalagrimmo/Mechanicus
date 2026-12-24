@@ -19,6 +19,8 @@ interface HUDProps {
   isPaused: boolean;
   showCRT: boolean;
   useAtlas: boolean;
+  showPerf: boolean;
+  onTogglePerf: () => void;
   onToggleAtlas: () => void;
   isHandheldMode?: boolean;
   comboData?: {
@@ -46,6 +48,8 @@ export const HUD: React.FC<HUDProps> = ({
   objectiveUk,
   showCRT,
   useAtlas,
+  showPerf,
+  onTogglePerf,
   onToggleAtlas,
   isHandheldMode,
   comboData,
@@ -189,6 +193,11 @@ export const HUD: React.FC<HUDProps> = ({
             >
               {useAtlas ? 'ART' : 'PIX'}
             </button>
+
+            <button type="button" title="Показати частоту та час кадру" aria-label="Лічильник FPS" aria-pressed={showPerf}
+              onClick={onTogglePerf}
+              className="rounded border border-slate-700 bg-slate-900/90 px-2 py-1 font-mono text-[10px] text-cyan-300"
+            >FPS</button>
 
             <button
               onClick={onToggleCRT}

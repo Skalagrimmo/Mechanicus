@@ -34,7 +34,7 @@ source = gradle.read_text()
 version_code = int(os.environ.get('GITHUB_RUN_NUMBER', '1'))
 assert 1 <= version_code <= 2100000000
 source, n1 = re.subn(r'versionCode\s+\d+', f'versionCode {version_code}', source, count=1)
-source, n2 = re.subn(r'versionName\s+"[^"]+"', 'versionName "0.2.1-mobile-fix"', source, count=1)
+source, n2 = re.subn(r'versionName\s+"[^"]+"', 'versionName "0.2.2-perf"', source, count=1)
 assert n1 == n2 == 1
 gradle.write_text(source)
 print(f'Android: landscape, immersive Activity, versionCode={version_code}')

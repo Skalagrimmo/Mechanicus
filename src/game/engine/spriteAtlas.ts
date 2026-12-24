@@ -32,6 +32,12 @@ export class SpriteAtlas {
     }
   }
 
+  get ready(): boolean {
+    const img = this.source ?? (this.manifest === ATLAS ? image : undefined);
+    return !!img?.complete && img.naturalWidth === this.manifest.width &&
+      img.naturalHeight === this.manifest.height;
+  }
+
   draw(ctx: CanvasRenderingContext2D, name: string, x: number, y: number): boolean {
     const img = this.source ?? (this.manifest === ATLAS ? image : undefined);
     const f = this.manifest.frames[name];
@@ -43,6 +49,10 @@ export class SpriteAtlas {
   }
 }
 
+export function isAnimatedTile(tile: TileType): boolean {
+  return tile === 'puddle_water' || tile === 'spill_oil' || tile === 'hazard_acid';
+}
+
 /** Stable integer mix ensures cosmetic differences don't affect simulation RNG. */
 function spatialHash(x: number, y: number): number {
   const hash = Math.imul(x + 1, 73856093) ^ Math.imul(y + 1, 19349663);
@@ -52,7 +62,7 @@ function spatialHash(x: number, y: number): number {
 export function tileFrame(tile: TileType, x: number, y: number, time: number): string {
   const variant = spatialHash(x, y) % 4;
   // Static structures stay fixed. Liquids use phase offsets so they don't pulse in lockstep.
-  const liquid = tile === 'puddle_water' || tile === 'spill_oil' || tile === 'hazard_acid';
+  const liquid = isAnimatedTile(tile);
   const frame = liquid ? (Math.floor(time * 4) + variant) % 4 : variant;
   return `tile.${tile}.${frame}`;
 }

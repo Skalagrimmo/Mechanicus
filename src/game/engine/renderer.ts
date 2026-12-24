@@ -4,8 +4,8 @@
  * dynamic particles, lighting, elemental hazards, and combat hit flashes.
  */
 
-import { SectorMap, TILE_SIZE } from './world';
-import { SpriteAtlas, tileFrame, propFrame, playerFrame, enemyFrame } from './spriteAtlas';
+import { SectorMap, TILE_SIZE, type TileType } from './world';
+import { SpriteAtlas, tileFrame, isAnimatedTile, propFrame, playerFrame, enemyFrame } from './spriteAtlas';
 import { PlayerEntity, EnemyEntity, WorldProp, Projectile, EnvironmentalHazard, Particle, FloatingText } from '../types';
 
 export const VIRTUAL_WIDTH = 384;
@@ -36,6 +36,13 @@ export class PixelRenderer {
   private offscreenCtx: CanvasRenderingContext2D;
   private lightCanvas: HTMLCanvasElement;
   private lightCtx: CanvasRenderingContext2D;
+  private playerLight: HTMLCanvasElement;
+  private propLight: HTMLCanvasElement;
+  private tileCanvas: HTMLCanvasElement;
+  private tileCtx: CanvasRenderingContext2D;
+  private cachedMap: SectorMap | null = null;
+  private cachedTiles: (TileType | undefined)[] = [];
+  private cachedPhases: Int8Array = new Int8Array(0);
   private atlas = new SpriteAtlas();
   private useAtlas = true;
 
@@ -54,11 +61,32 @@ export class PixelRenderer {
     this.lightCanvas.width = VIRTUAL_WIDTH;
     this.lightCanvas.height = VIRTUAL_HEIGHT;
     this.lightCtx = this.lightCanvas.getContext('2d')!;
+    this.playerLight = this.createLightStamp(92, 12, true);
+    this.propLight = this.createLightStamp(40, 4, false);
+    this.tileCanvas = document.createElement('canvas');
+    this.tileCtx = this.tileCanvas.getContext('2d', { alpha: false })!;
+  }
+
+  private createLightStamp(radius: number, innerRadius: number, player: boolean): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = radius * 2;
+    const ctx = canvas.getContext('2d')!;
+    const gradient = ctx.createRadialGradient(radius, radius, innerRadius, radius, radius, radius);
+    gradient.addColorStop(0, player ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.9)');
+    if (player) gradient.addColorStop(0.7, 'rgba(0,0,0,0.85)');
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(radius, radius, radius, 0, Math.PI * 2);
+    ctx.fill();
+    return canvas;
   }
 
   public render(targetCtx: CanvasRenderingContext2D, targetWidth: number, targetHeight: number, state: RenderState) {
     this.useAtlas = state.useAtlas !== false;
-    const ctx = this.offscreenCtx;
+    // CSS scales the native-resolution canvas; avoid a second, large raster surface.
+    const direct = targetWidth === VIRTUAL_WIDTH && targetHeight === VIRTUAL_HEIGHT;
+    const ctx = direct ? targetCtx : this.offscreenCtx;
     ctx.imageSmoothingEnabled = false;
 
     // Camera with screen shake
@@ -106,7 +134,8 @@ export class PixelRenderer {
     // 11. Render In-World Floating Combat Texts
     this.renderFloatingTexts(ctx, state.floatingTexts, camX, camY);
 
-    // 12. Blit pixel buffer to target canvas scaled cleanly
+    // 12. Only external callers with a larger target need a second blit.
+    if (direct) return;
     targetCtx.imageSmoothingEnabled = false;
     targetCtx.fillStyle = '#05070a';
     targetCtx.fillRect(0, 0, targetWidth, targetHeight);
@@ -125,7 +154,44 @@ export class PixelRenderer {
     );
   }
 
+  /**
+   * Cache one native-resolution sector raster, not four animation copies.
+   * Only visible tiles are populated; live ice/oil conversions and liquid frames
+   * invalidate individual cells. No gameplay state is cached or altered.
+   */
+  private renderAtlasTiles(ctx: CanvasRenderingContext2D, map: SectorMap, camX: number, camY: number, time: number): boolean {
+    if (!this.useAtlas || !this.atlas.ready) return false;
+    if (this.cachedMap !== map) {
+      this.cachedMap = map;
+      this.tileCanvas.width = map.widthInTiles * TILE_SIZE;
+      this.tileCanvas.height = map.heightInTiles * TILE_SIZE;
+      this.tileCtx.imageSmoothingEnabled = false;
+      this.cachedTiles = new Array(map.widthInTiles * map.heightInTiles);
+      this.cachedPhases = new Int8Array(this.cachedTiles.length).fill(-1);
+    }
+    const minX = Math.max(0, Math.floor(camX / TILE_SIZE));
+    const maxX = Math.min(map.widthInTiles - 1, Math.ceil((camX + VIRTUAL_WIDTH) / TILE_SIZE));
+    const minY = Math.max(0, Math.floor(camY / TILE_SIZE));
+    const maxY = Math.min(map.heightInTiles - 1, Math.ceil((camY + VIRTUAL_HEIGHT) / TILE_SIZE));
+    const phase = Math.floor(time * 4) % 4;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const i = y * map.widthInTiles + x;
+        const tile = map.tiles[y][x];
+        const tilePhase = isAnimatedTile(tile) ? phase : -1;
+        if (this.cachedTiles[i] === tile && this.cachedPhases[i] === tilePhase) continue;
+        // The original atlas contract draws a complete opaque 16×16 tile.
+        if (!this.atlas.draw(this.tileCtx, tileFrame(tile, x, y, time), x * TILE_SIZE, y * TILE_SIZE)) return false;
+        this.cachedTiles[i] = tile;
+        this.cachedPhases[i] = tilePhase;
+      }
+    }
+    ctx.drawImage(this.tileCanvas, -camX, -camY);
+    return true;
+  }
+
   private renderTiles(ctx: CanvasRenderingContext2D, map: SectorMap, camX: number, camY: number, time: number) {
+    if (this.renderAtlasTiles(ctx, map, camX, camY, time)) return;
     const minX = Math.max(0, Math.floor(camX / TILE_SIZE));
     const maxX = Math.min(map.widthInTiles - 1, Math.ceil((camX + VIRTUAL_WIDTH) / TILE_SIZE));
     const minY = Math.max(0, Math.floor(camY / TILE_SIZE));
@@ -642,14 +708,14 @@ export class PixelRenderer {
       // 16-bit falling diagonal rain streaks
       ctx.strokeStyle = 'rgba(74, 222, 128, 0.22)';
       ctx.lineWidth = 1;
+      ctx.beginPath();
       for (let i = 0; i < 40; i++) {
         const rx = ((i * 37 + time * 180) % VIRTUAL_WIDTH);
         const ry = ((i * 53 + time * 320) % VIRTUAL_HEIGHT);
-        ctx.beginPath();
         ctx.moveTo(rx, ry);
         ctx.lineTo(rx - 3, ry + 8);
-        ctx.stroke();
       }
+      ctx.stroke();
     } else if (weather === 'toxic_smog') {
       // Drifting green atmosphere
       ctx.fillStyle = 'rgba(22, 101, 52, 0.1)';
@@ -685,27 +751,15 @@ export class PixelRenderer {
     const playerSx = state.player.pos.x - camX;
     const playerSy = state.player.pos.y - camY;
 
-    const playerGradient = lCtx.createRadialGradient(playerSx, playerSy, 12, playerSx, playerSy, 92);
-    playerGradient.addColorStop(0, 'rgba(0, 0, 0, 1.0)');
-    playerGradient.addColorStop(0.7, 'rgba(0, 0, 0, 0.85)');
-    playerGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    lCtx.fillStyle = playerGradient;
-    lCtx.beginPath();
-    lCtx.arc(playerSx, playerSy, 92, 0, Math.PI * 2);
-    lCtx.fill();
+    lCtx.drawImage(this.playerLight, playerSx - 92, playerSy - 92);
 
-    // Light spots for active terminals and generators
+    // Reuse the pre-rasterized radial falloff instead of allocating gradients each frame.
     for (const p of state.props) {
       if (p.type === 'terminal_security' || p.type === 'generator_arc') {
         const psx = p.pos.x - camX + 8;
         const psy = p.pos.y - camY + 8;
-        const propGradient = lCtx.createRadialGradient(psx, psy, 4, psx, psy, 40);
-        propGradient.addColorStop(0, 'rgba(0, 0, 0, 0.9)');
-        propGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        lCtx.fillStyle = propGradient;
-        lCtx.beginPath();
-        lCtx.arc(psx, psy, 40, 0, Math.PI * 2);
-        lCtx.fill();
+        if (psx + 40 < 0 || psy + 40 < 0 || psx - 40 > VIRTUAL_WIDTH || psy - 40 > VIRTUAL_HEIGHT) continue;
+        lCtx.drawImage(this.propLight, psx - 40, psy - 40);
       }
     }
 

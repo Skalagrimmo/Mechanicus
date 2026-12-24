@@ -290,7 +290,7 @@ body { touch-action: manipulation; }
    Old Android WebViews can render the canvas but silently discard @layer rules. */
 html, body { background:#080a0f; color:#e2e8f0; font-family:'Chakra Petch',Arial,sans-serif; }
 .game-viewport { position:relative; width:100%; height:100%; overflow:hidden; background:#000; }
-.game-canvas { position:absolute; top:0; left:0; width:100%; height:100%; display:block; }
+.game-canvas { position:absolute; top:0; left:0; width:100%; height:100%; display:block; object-fit:contain; background:#05070a; }
 .crt-overlay { position:absolute; top:0; right:0; bottom:0; left:0; z-index:10; pointer-events:none; }
 .game-title-overlay { position:absolute; top:0; right:0; bottom:0; left:0; z-index:30; background:#07090e; }
 .game-title { position:relative; display:flex; flex-direction:column; align-items:center; width:100%; height:100%; box-sizing:border-box; justify-content:space-between; background:#07090e; }
@@ -347,4 +347,22 @@ html, body { background:#080a0f; color:#e2e8f0; font-family:'Chakra Petch',Arial
 @media (max-height:350px) {
   [data-legacy-ui="true"] .title-hints { display:none; }
   [data-legacy-ui="true"] .title-emblem svg { width:32px; height:32px; }
+}
+
+
+/* Keep the HUD and the diagnostic readout inexpensive on mobile GPUs. */
+.game-shell[data-native="true"] .game-hud * {
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.game-shell[data-native="true"] .hud-track { display:none; }
+.perf-meter {
+  position:absolute; z-index:24; bottom:5px; left:50%; transform:translateX(-50%);
+  display:flex; flex-direction:column; gap:2px; align-items:center; pointer-events:none;
+  color:#d0f8e9; background:rgba(8,18,24,.9); border:1px solid #315c58;
+  border-radius:4px; padding:4px 6px; font:10px/1.25 monospace;
+  max-width:calc(100% - var(--pad-size) * 2 - 24px); white-space:nowrap;
+}
+@media (max-width:540px) {
+  .perf-meter { bottom:calc(var(--pad-size) + 12px); max-width:96%; }
 }

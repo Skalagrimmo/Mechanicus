@@ -56,3 +56,23 @@ Local verification: unit tests, TypeScript and production build; generated
 Android shell synced; Chromium viewport checks at 360×640, 640×280, 640×360
 and 960×540. Android device/emulator and APK assembly are separate CI/device
 checks.
+
+## 0.2.2: performance diagnostics
+
+The native-resolution canvas is now 384×216 on all displays; CSS maintains the
+aspect ratio and scales it without a second full-screen canvas raster. The ART
+renderer caches one sector's visible tiles, refreshing only newly visible cells,
+animated liquid phases, or tiles changed by elemental reactions. PIX remains the
+procedural comparison mode. Lighting uses two pre-rasterized radial stamps.
+
+Android displays the FPS readout by default. Toggle it with **FPS** in the HUD
+(or open the web build with `?perf=1`). Each approximately one-second gameplay
+window reports callback FPS, P95 and maximum wall-clock frame interval, count of
+frames over 33.4 ms, and average update (**U**) / Canvas submission (**D**) CPU
+wall times. These timings exclude GPU completion and are not device benchmarks.
+Pause, title, and status screens are excluded. The simulation delta clamp and
+combat rules have not changed.
+
+For a useful device report, capture the HUD in the same sector once while
+standing, once while moving, and once in combat. Compare ART/PIX and CRT on/off.
+Keep the handset cool and use the same performance mode for comparisons.
