@@ -19,14 +19,27 @@ import { JukeboxModal } from './components/JukeboxModal';
 import { PauseModal, VictoryModal, GameOverModal } from './components/StatusModals';
 import { AndroidExportModal } from './components/AndroidExportModal';
 
+let audioUnavailable = false;
+function optionalAudio<T>(operation: () => T): T | undefined {
+  if (audioUnavailable) return undefined;
+  try { return operation(); }
+  catch (error) {
+    audioUnavailable = true;
+    console.warn('Audio disabled for this session:', error);
+    return undefined;
+  }
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PixelRenderer | null>(null);
-  const coreRef = useRef<GameCore>(new GameCore());
+  const [core] = useState(() => new GameCore());
+  const coreRef = useRef(core);
   if (typeof window !== 'undefined') {
     (window as any).__gameCore = coreRef.current;
   }
-  const inputAdapterRef = useRef<InputAdapter>(new InputAdapter());
+  const [inputAdapter] = useState(() => new InputAdapter());
+  const inputAdapterRef = useRef(inputAdapter);
 
   // High-level App UI States
   const [gameState, setGameState] = useState<GameState>('title');
@@ -70,10 +83,10 @@ export default function App() {
     const unsubscribeCore = coreRef.current.subscribe((event) => {
       switch (event.type) {
         case 'sfx':
-          audioManager.playSfx(event.sound, event.tier);
+          optionalAudio(() => audioManager.playSfx(event.sound, event.tier));
           break;
         case 'track':
-          audioManager.playTrack(event.trackKey);
+          optionalAudio(() => audioManager.playTrack(event.trackKey));
           break;
         case 'shake':
           coreRef.current.screenShake = Math.max(coreRef.current.screenShake, event.amount);
@@ -96,14 +109,14 @@ export default function App() {
           });
           break;
         case 'sectorChange':
-          audioManager.setComboWarningFilter(false);
+          optionalAudio(() => audioManager.setComboWarningFilter(false));
           setComboAnnouncement(null);
           setComboData({ streak: 0, timer: 0, maxTimer: 2.2, lastHitTime: 0 });
           break;
         case 'stateChange':
           setGameState(event.newState);
           if (event.newState !== 'playing') {
-            audioManager.setComboWarningFilter(false);
+            optionalAudio(() => audioManager.setComboWarningFilter(false));
             setComboAnnouncement(null);
           }
           break;
@@ -119,7 +132,7 @@ export default function App() {
           });
           break;
         case 'comboWarning':
-          audioManager.setComboWarningFilter(event.active);
+          optionalAudio(() => audioManager.setComboWarningFilter(event.active));
           break;
         case 'comboMilestone':
           announcementNonceRef.current += 1;
@@ -153,6 +166,7 @@ export default function App() {
   // Update document body dataset for automated testability
   useEffect(() => {
     document.body.dataset.state = gameState;
+    document.getElementById('boot-status')?.setAttribute('hidden', '');
   }, [gameState]);
 
   // Android system Back and keyboard Escape share the same dismiss/pause path.
@@ -201,8 +215,8 @@ export default function App() {
   useEffect(() => {
     const interval = setInterval(() => {
       if (gameState === 'playing') {
-        const bands = audioManager.getAudioFrequencyLevels();
-        setAudioBands(bands);
+        const bands = optionalAudio(() => audioManager.getAudioFrequencyLevels());
+        if (bands) setAudioBands(bands);
       }
     }, 100);
     return () => clearInterval(interval);
@@ -229,14 +243,15 @@ export default function App() {
 
   // Start / Resume Game
   const startGame = () => {
-    audioManager.init();
-    audioManager.playTrack('clock_in_sort_the_rain');
+    optionalAudio(() => audioManager.init());
+    // The sector emits its own track event; never start two audio streams.
     coreRef.current.start();
     setGameState('playing');
   };
 
   // Main 60 FPS Game Loop
   useEffect(() => {
+    if (gameState === 'title') return; // No hidden game loop behind the title.
     let animId: number;
     let lastTime = performance.now();
 
@@ -337,23 +352,23 @@ export default function App() {
       controlsVisible={gameState === 'playing' && !isInventoryOpen && !isJukeboxOpen && !isAndroidExportOpen}
     >
       {/* Viewport Canvas Wrapper */}
-      <div className="relative h-full w-full overflow-hidden bg-black flex items-center justify-center">
+      <div className="game-viewport">
         <canvas
           ref={canvasRef}
-          className="pixelated h-full w-full block object-contain"
+          className="game-canvas pixelated"
         />
 
         {/* Optional Authentic CRT Scanline & Phosphor Overlay */}
-        {showCRT && (
+        {showCRT && gameState !== 'title' && (
           <div className="crt-overlay crt-vignette absolute inset-0 pointer-events-none z-10" />
         )}
 
         {/* Title Screen Overlay */}
         {gameState === 'title' && (
-          <div className="absolute inset-0 z-30">
+          <div className="game-title-overlay">
             <TitleScreen
               onStartGame={startGame}
-              onSelectTrack={(key) => audioManager.playTrack(key)}
+              onSelectTrack={(key) => optionalAudio(() => audioManager.playTrack(key))}
               currentTrackKey="clock_in_sort_the_rain"
             />
           </div>
@@ -451,12 +466,12 @@ export default function App() {
         {isJukeboxOpen && (
           <JukeboxModal
             currentTrackKey={audioManager.getCurrentTrack()?.key || null}
-            onSelectTrack={(key) => audioManager.playTrack(key)}
+            onSelectTrack={(key) => optionalAudio(() => audioManager.playTrack(key))}
             onClose={() => setIsJukeboxOpen(false)}
             volume={audioVolume}
             onVolumeChange={(v) => {
               setAudioVolume(v);
-              audioManager.setMusicVolume(v);
+              optionalAudio(() => audioManager.setMusicVolume(v));
             }}
           />
         )}

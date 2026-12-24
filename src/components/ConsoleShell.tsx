@@ -3,6 +3,7 @@
  * controls height so Chrome's toolbars never cover the virtual controls.
  */
 import React, { useEffect, useRef } from 'react';
+import { isNativeApp, getFirstGamepad } from '../platform';
 
 export type ControlAction = 'up' | 'down' | 'left' | 'right' | 'light' | 'heavy' | 'dash' | 'parry' | 'emp' | 'interact';
 type ShellAction = ControlAction | 'inventory' | 'pause';
@@ -88,7 +89,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
     let animId = 0;
     let wasPause = false, wasInventory = false;
     const poll = () => {
-      const pad = navigator.getGamepads?.()[0];
+      const pad = getFirstGamepad();
       const pause = Boolean(pad?.buttons[9]?.pressed);
       const inventory = Boolean(pad?.buttons[8]?.pressed);
       if (pause && !wasPause) latestPress.current('pause');
@@ -146,7 +147,7 @@ export const ConsoleShell: React.FC<ConsoleShellProps> = ({
   );
 
   return (
-    <div ref={shellRef} className="game-shell">
+    <div ref={shellRef} className="game-shell" data-native={isNativeApp() ? "true" : undefined}>
       {isHandheldMode ? (
         <div className="handheld-shell">
           <div className="handheld-header">

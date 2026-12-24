@@ -19,6 +19,37 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot-status" role="status" style="position:fixed;z-index:9999;top:0;left:0;right:0;bottom:0;background:#080a0f;color:#d8edf2;font:14px Arial,sans-serif;text-align:center;padding:24px;overflow:auto">
+      <h2>MECHANICUS · 0.2.1</h2>
+      <p id="boot-message">Завантаження рушія...</p>
+      <button id="boot-retry" hidden style="padding:12px;color:white;background:#234a55;border:1px solid #56b9ca;border-radius:6px">Перезапустити</button>
+      <p id="boot-detail" style="font-size:11px;overflow-wrap:anywhere"></p>
+    </div>
+    <script>
+      (function () {
+        var status = document.getElementById('boot-status');
+        var message = document.getElementById('boot-message');
+        var detail = document.getElementById('boot-detail');
+        var retry = document.getElementById('boot-retry');
+        function showError(text) {
+          status.hidden = false;
+          retry.hidden = false;
+          message.textContent = 'Помилка запуску / рушія. Зробіть скриншот.';
+          var version = navigator.userAgent.match(/Chrome\/([\d.]+)/);
+          detail.textContent = String(text).slice(0, 500) + ' | WebView/Chrome ' + (version ? version[1] : '?');
+        }
+        retry.onclick = function () { location.reload(); };
+        window.addEventListener('error', function (event) {
+          if (event.message) showError(event.message);
+        });
+        window.addEventListener('unhandledrejection', function (event) {
+          console.warn('Unhandled promise:', event.reason);
+        });
+        setTimeout(function () {
+          if (!status.hidden && retry.hidden) showError('Рушій не повідомив про готовність за 12 секунд.');
+        }, 12000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

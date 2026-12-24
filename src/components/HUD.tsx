@@ -70,7 +70,7 @@ export const HUD: React.FC<HUDProps> = ({
   return (
     <div className="game-hud pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3 select-none">
       {/* Upper-Center Milestone Callout Banner */}
-      <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30">
+      <div className="hud-announcer pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30">
         <ComboAnnouncer
           announcement={comboAnnouncement}
           streak={comboData?.streak ?? player.comboStreak ?? 0}
@@ -151,7 +151,7 @@ export const HUD: React.FC<HUDProps> = ({
 
         {/* Right Corner: Quick Action Buttons & Soundtrack Widget */}
         <div className="hud-actions flex flex-col items-end gap-2">
-          <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
+          <div className="hud-action-buttons pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
             <button
               onClick={onOpenAndroidExport}
               title="Інструкція збірки для Android смартфона"

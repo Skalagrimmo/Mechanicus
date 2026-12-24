@@ -36,10 +36,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   return (
     <div className="game-title relative flex h-full w-full flex-col items-center justify-between p-6 sm:p-10 select-none bg-[#07090e]">
       {/* Background Animated Pixel Grid & Scanlines */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900/40 via-[#0a0d14] to-[#040609]" />
+      <div className="title-decor absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900/40 via-[#0a0d14] to-[#040609]" />
       
       {/* Decorative Blueprint Lines */}
-      <div className="pointer-events-none absolute inset-0 opacity-15">
+      <div className="title-decor pointer-events-none absolute inset-0 opacity-15">
         <svg className="h-full w-full" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
@@ -51,10 +51,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* Top Header: System Spec & Version */}
-      <div className="relative z-10 flex w-full items-center justify-between text-xs text-slate-400">
+      <div className="title-header relative z-10 flex w-full items-center justify-between text-xs text-slate-400">
         <div className="flex items-center gap-2">
           <Terminal className="h-4 w-4 text-cyan-400" />
-          <span className="mono-font tracking-wider">SYSTEM-16 ENGINE v0.1 · TDD PRE-PROTOTYPE</span>
+          <span className="mono-font tracking-wider">SYSTEM-16 ENGINE · v0.2.1</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />
@@ -127,7 +127,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* Bottom Safe Margin: Flat Single-Line Control Hint */}
-      <div className="relative z-10 w-full text-center">
+      <div className="title-hints relative z-10 w-full text-center">
         <div className="mono-font text-[11px] text-slate-400">
           WASD / D-Pad Рух · J / ЛКМ Легкий · K / ПКМ Важкий · L / Shift Ривок · Пробіл ЕМІ · Tab Дека · Esc Пауза
         </div>

@@ -3,6 +3,7 @@
  * Translates Keyboard, Touch D-Pad / Buttons, and Gamepad API into unified PlayerInputIntent.
  */
 
+import { getFirstGamepad } from '../platform';
 import { PlayerActionCommand, PlayerInputIntent } from '../game/types';
 
 export class InputAdapter {
@@ -92,9 +93,8 @@ export class InputAdapter {
     if (this.keysHeld.has('KeyD') || this.keysHeld.has('ArrowRight') || this.keysHeld.has('right')) moveX += 1;
 
     // 2. Gamepad API
-    if (typeof navigator !== 'undefined' && navigator.getGamepads) {
-      const gamepads = navigator.getGamepads();
-      const gp = gamepads[0];
+    {
+      const gp = getFirstGamepad();
       if (gp) {
         // Left stick
         const axisX = gp.axes[0] || 0;

@@ -12,4 +12,19 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta
   });
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+// Detect stylesheet layer support, or a failed utility stylesheet, without UA guessing.
+const probe = document.createElement('div');
+probe.className = 'absolute';
+probe.style.visibility = 'hidden';
+document.body.appendChild(probe);
+if (getComputedStyle(probe).position !== 'absolute') {
+  document.documentElement.dataset.legacyUi = 'true';
+}
+probe.remove();
+
+createRoot(document.getElementById('root')!, {
+  onUncaughtError: (error) => window.dispatchEvent(new ErrorEvent('error', {
+    message: error instanceof Error ? error.message : String(error),
+    error
+  }))
+}).render(<App />);
