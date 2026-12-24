@@ -671,6 +671,10 @@ export class PixelRenderer {
 
   private renderLighting(ctx: CanvasRenderingContext2D, state: RenderState, camX: number, camY: number) {
     const lCtx = this.lightCtx;
+    // Rebuild the translucent mask each frame; source-over otherwise accumulates
+    // opacity and turns the unlit world completely black after a few frames.
+    lCtx.globalCompositeOperation = 'source-over';
+    lCtx.clearRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
     // Ambient darkness with industrial tone
     lCtx.fillStyle = 'rgba(6, 9, 16, 0.45)';
     lCtx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);

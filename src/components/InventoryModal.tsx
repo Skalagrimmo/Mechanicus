@@ -38,11 +38,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none"
+      className="game-modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative flex flex-col max-w-2xl w-full rounded-2xl border-2 border-cyan-800 bg-[#0b0f19] p-5 shadow-[0_0_30px_rgba(6,182,212,0.3)] max-h-[90vh] overflow-y-auto"
+        className="relative flex flex-col max-w-2xl w-full rounded-2xl border-2 border-cyan-800 bg-[#0b0f19] p-5 shadow-[0_0_30px_rgba(6,182,212,0.3)] overflow-y-auto"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-cyan-900/60 pb-3">

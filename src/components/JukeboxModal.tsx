@@ -38,11 +38,11 @@ export const JukeboxModal: React.FC<JukeboxModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xs select-none"
+      className="game-modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xs select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative flex flex-col max-w-2xl w-full rounded-2xl border-2 border-amber-800 bg-[#0d0f17] p-5 shadow-[0_0_35px_rgba(245,158,11,0.25)] max-h-[90vh] overflow-y-auto"
+        className="relative flex flex-col max-w-2xl w-full rounded-2xl border-2 border-amber-800 bg-[#0d0f17] p-5 shadow-[0_0_35px_rgba(245,158,11,0.25)] overflow-y-auto"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-amber-900/60 pb-3">

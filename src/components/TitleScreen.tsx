@@ -34,7 +34,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }, [onStartGame]);
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-between p-6 sm:p-10 select-none overflow-hidden bg-[#07090e]">
+    <div className="game-title relative flex h-full w-full flex-col items-center justify-between p-6 sm:p-10 select-none bg-[#07090e]">
       {/* Background Animated Pixel Grid & Scanlines */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-slate-900/40 via-[#0a0d14] to-[#040609]" />
       
@@ -63,9 +63,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* Center: Title Lockup & Cog Crest Emblem */}
-      <div className="relative z-10 flex flex-col items-center text-center my-auto max-w-2xl">
+      <div className="title-lockup relative z-10 flex flex-col items-center text-center my-auto max-w-2xl">
         {/* Inline SVG Mechanical Cog Emblem */}
-        <div className="mb-4">
+        <div className="title-emblem mb-4">
           <svg className="h-20 w-20 text-cyan-400 drop-shadow-[0_0_15px_rgba(6,182,212,0.6)] animate-[spin_24s_linear_infinite]" viewBox="0 0 100 100" fill="currentColor">
             <path d="M50 20 A30 30 0 1 0 50 80 A30 30 0 1 0 50 20 Z M50 35 A15 15 0 1 1 50 65 A15 15 0 1 1 50 35 Z" fillRule="evenodd" />
             {/* Cog Teeth */}
@@ -86,12 +86,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <p className="mono-font mt-2 text-sm sm:text-base font-semibold tracking-widest text-cyan-400 uppercase">
           ПРОТОКОЛ СТАЛІ · СИСТЕМНА ЕКШН-АДВЕНЧУРА
         </p>
-        <p className="mt-3 text-xs sm:text-sm text-slate-400 max-w-lg leading-relaxed">
+        <p className="title-description mt-3 text-xs sm:text-sm text-slate-400 max-w-lg leading-relaxed">
           «Мінімум графічної складності — максимум системної складності». Інтерактивне середовище, елементальні реакції води, нафти, струму та кріо-холоду.
         </p>
 
         {/* Primary Start CTA Button */}
-        <div className="mt-8 flex flex-col items-center gap-3">
+        <div className="title-start mt-8 flex flex-col items-center gap-3">
           <button
             data-start="true"
             onClick={onStartGame}
@@ -103,7 +103,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         {/* Soundtrack Preview Selector */}
-        <div className="mt-6 flex flex-col items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 p-3 max-w-md w-full">
+        <div className="title-track mt-6 flex flex-col items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950/80 p-3 max-w-md w-full">
           <div className="flex items-center gap-2 text-xs text-amber-400">
             <Disc3 className="h-4 w-4 animate-spin" />
             <span className="mono-font font-bold">ВИБІР САУНДТРЕКУ ДЛЯ СТАРТУ:</span>

@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Recreated by pinned Capacitor CLI; keep native overrides in android-support.
+/android/

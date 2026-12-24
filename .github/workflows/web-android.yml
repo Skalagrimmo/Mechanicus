@@ -1,0 +1,116 @@
+name: Mechanicus Web and Android CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Test and build web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Typecheck and test
+        run: |
+          npm run lint
+          node --import tsx --test $(find src -name '*.test.ts' | sort)
+      - name: Build web app
+        run: npm run build
+      - name: Verify web package
+        run: |
+          test -s dist/index.html
+          test -s dist/assets/atlas/industrial-v1.png
+          test -s dist/sw.js
+          test -s dist/manifest.webmanifest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mechanicus-web
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Universal Android debug APK
+    needs: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: mechanicus-web
+          path: dist/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - name: Install Android SDK
+        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Generate and patch Capacitor project
+        run: npm run android:prepare
+      - name: Restore project debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: mechanicus-debug-keystore-v1
+      - name: Create debug signing key when absent
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
+              -alias androiddebugkey -dname 'CN=Android Debug,O=Android,C=US' \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+      - name: Assemble APK
+        run: |
+          chmod +x android/gradlew
+          (cd android && ./gradlew :app:assembleDebug --no-daemon --stacktrace)
+      - name: Verify APK and bundled assets
+        run: |
+          mkdir -p artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk artifacts/mechanicus-debug.apk
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?}}"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose artifacts/mechanicus-debug.apk
+          "$sdk/build-tools/35.0.0/aapt" dump badging artifacts/mechanicus-debug.apk | tee artifacts/badging.txt
+          grep -F "package: name='com.mechanicus.systemic'" artifacts/badging.txt
+          grep -F "launchable-activity: name='com.mechanicus.systemic.MainActivity'" artifacts/badging.txt
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile('artifacts/mechanicus-debug.apk') as z:
+              assert z.testzip() is None
+              names = set(z.namelist())
+              assert 'assets/public/index.html' in names
+              assert 'assets/public/assets/atlas/industrial-v1.png' in names
+              assert any(n.startswith('assets/public/assets/') and n.endswith('.js') for n in names)
+              assert any(n.startswith('assets/public/assets/') and n.endswith('.css') for n in names)
+          print('APK archive, web JS/CSS and atlas verified')
+          PY
+          (cd artifacts && sha256sum mechanicus-debug.apk > apk-sha256.txt)
+          cat artifacts/apk-sha256.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mechanicus-android-debug
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14

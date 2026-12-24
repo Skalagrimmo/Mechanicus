@@ -1,5 +1,5 @@
 // Service Worker for MECHANICUS PWA offline functionality
-const CACHE_NAME = 'mechanicus-v3-atlas';
+const CACHE_NAME = 'mechanicus-v4-mobile';
 const CORE_STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -21,7 +21,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys.filter((key) => key.startsWith('mechanicus-') && key !== CACHE_NAME).map((key) => caches.delete(key))
       );
     })
   );

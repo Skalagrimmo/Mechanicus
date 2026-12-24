@@ -6,7 +6,7 @@
 import React from 'react';
 import { PlayerEntity, SectorInfo, TrackMetadata, ComboAnnouncement } from '../game/types';
 import { WEAPONS_CATALOG, IMPLANTS_CATALOG } from '../game/systems/combat';
-import { Shield, Zap, Wrench, Radio, Pause, Sparkles, HardDrive, Cpu } from 'lucide-react';
+import { Shield, Zap, Wrench, Radio, Pause, Sparkles, HardDrive, Cpu, Maximize2 } from 'lucide-react';
 import { ComboCounter } from './ComboCounter';
 import { ComboAnnouncer } from './ComboAnnouncer';
 
@@ -33,6 +33,7 @@ interface HUDProps {
   onOpenInventory: () => void;
   onOpenJukebox: () => void;
   onToggleCRT: () => void;
+  onToggleFullscreen?: () => void;
   onOpenAndroidExport: () => void;
   onToggleHandheld: () => void;
 }
@@ -54,6 +55,7 @@ export const HUD: React.FC<HUDProps> = ({
   onOpenInventory,
   onOpenJukebox,
   onToggleCRT,
+  onToggleFullscreen,
   onOpenAndroidExport,
   onToggleHandheld
 }) => {
@@ -66,7 +68,7 @@ export const HUD: React.FC<HUDProps> = ({
   const activePips = Math.ceil((player.stats.hp / player.stats.maxHp) * totalPips);
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3 select-none">
+    <div className="game-hud pointer-events-none absolute inset-0 z-20 flex flex-col justify-between p-3 select-none">
       {/* Upper-Center Milestone Callout Banner */}
       <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30">
         <ComboAnnouncer
@@ -79,20 +81,20 @@ export const HUD: React.FC<HUDProps> = ({
       </div>
 
       {/* Top Header Row */}
-      <div className="flex items-start justify-between">
+      <div className="hud-header items-start">
         {/* Left Corner: Player Status & Vitality Sockets */}
-        <div className="flex flex-col gap-1.5 rounded-lg border border-cyan-950/80 bg-slate-950/90 p-2.5 backdrop-blur-sm shadow-xl">
+        <div className="hud-status flex flex-col gap-1.5 rounded-lg border border-cyan-950/80 bg-slate-950/90 p-2.5 backdrop-blur-sm shadow-xl">
           <div className="flex items-center gap-2">
             <span className="mono-font text-xs font-bold tracking-wider text-cyan-400">
               {sector.code}
             </span>
-            <span className="text-[10px] text-slate-400">· {sector.nameUk}</span>
+            <span className="hud-sector-name text-[10px] text-slate-400">· {sector.nameUk}</span>
           </div>
 
           {/* Health Bar & Pips */}
           <div className="flex items-center gap-2">
             <span className="mono-font text-[10px] font-bold text-red-400">HP</span>
-            <div className="flex gap-1">
+            <div className="hud-pips flex gap-1">
               {Array.from({ length: totalPips }).map((_, i) => (
                 <div
                   key={i}
@@ -112,7 +114,7 @@ export const HUD: React.FC<HUDProps> = ({
           {/* Stamina / Energy Gauge */}
           <div className="flex items-center gap-2">
             <span className="mono-font text-[10px] font-bold text-amber-400">PWR</span>
-            <div className="h-2 w-28 overflow-hidden rounded-sm bg-slate-900 border border-slate-800">
+            <div className="hud-power h-2 w-28 overflow-hidden rounded-sm bg-slate-900 border border-slate-800">
               <div
                 className="h-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-75"
                 style={{ width: `${staminaPct * 100}%` }}
@@ -137,7 +139,7 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {/* Center: Live Mission Objective */}
-        <div className="hidden sm:flex items-center gap-2 rounded-full border border-slate-800/80 bg-slate-950/85 px-3.5 py-1.5 shadow-lg">
+        <div className="hud-objective flex items-center gap-2 rounded-full border border-slate-800/80 bg-slate-950/85 px-3.5 py-1.5 shadow-lg">
           <span className="relative flex h-2 w-2">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75"></span>
             <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-500"></span>
@@ -148,7 +150,7 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {/* Right Corner: Quick Action Buttons & Soundtrack Widget */}
-        <div className="flex flex-col items-end gap-2">
+        <div className="hud-actions flex flex-col items-end gap-2">
           <div className="pointer-events-auto flex items-center gap-1.5 flex-wrap justify-end">
             <button
               onClick={onOpenAndroidExport}
@@ -159,6 +161,12 @@ export const HUD: React.FC<HUDProps> = ({
               <span className="hidden lg:inline font-mono text-[10px]">АНДРОЇД</span>
             </button>
 
+            {onToggleFullscreen && (
+              <button type="button" title="На весь екран" aria-label="На весь екран"
+                onClick={onToggleFullscreen}
+                className="flex h-7.5 w-7.5 items-center justify-center rounded border border-slate-800 bg-slate-900/90 text-cyan-300"
+              ><Maximize2 className="h-3.5 w-3.5" /></button>
+            )}
             <button
               onClick={onToggleHandheld}
               title="Перемкнути консольний корпус"
@@ -223,7 +231,7 @@ export const HUD: React.FC<HUDProps> = ({
 
           {/* Live Sound Equalizer & Current Track Badge */}
           {currentTrack && (
-            <div className="flex items-center gap-2 rounded border border-slate-800/80 bg-slate-950/90 px-2.5 py-1 text-[11px] shadow">
+            <div className="hud-track flex items-center gap-2 rounded border border-slate-800/80 bg-slate-950/90 px-2.5 py-1 text-[11px] shadow">
               <span className="text-amber-400 animate-pulse">♪</span>
               <span className="max-w-[140px] truncate text-slate-300 font-medium">
                 {currentTrack.title}
@@ -254,7 +262,7 @@ export const HUD: React.FC<HUDProps> = ({
       </div>
 
       {/* Bottom Row: Implant Status Badges & Controls */}
-      <div className="flex items-end justify-between">
+      <div className="hud-bottom flex items-end justify-between">
         {/* Left Bottom: Active Implants */}
         <div className="flex items-center gap-1.5">
           {player.stats.equippedImplants.map((id) => {
@@ -282,7 +290,7 @@ export const HUD: React.FC<HUDProps> = ({
         )}
 
         {/* Right Bottom: Compact Control Clues */}
-        <div className="hidden lg:flex items-center gap-2 rounded bg-slate-950/80 px-2.5 py-1 text-[10px] text-slate-400 mono-font border border-slate-900">
+        <div className="hud-keyboard-hints hidden lg:flex items-center gap-2 rounded bg-slate-950/80 px-2.5 py-1 text-[10px] text-slate-400 mono-font border border-slate-900">
           <span>WASD Рух</span>
           <span>·</span>
           <span>J / ЛКМ Легкий</span>

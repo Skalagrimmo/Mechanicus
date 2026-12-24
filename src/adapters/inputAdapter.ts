@@ -58,6 +58,7 @@ export class InputAdapter {
 
   private handleBlur(): void {
     this.keysHeld.clear();
+    this.queuedActions = [];
   }
 
   /**

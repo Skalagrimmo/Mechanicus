@@ -14,7 +14,7 @@ interface PauseModalProps {
 
 export const PauseModal: React.FC<PauseModalProps> = ({ onResume, onRestart, onGoTitle }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
+    <div className="game-modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs select-none">
       <div className="relative flex flex-col items-center max-w-sm w-full rounded-2xl border-2 border-slate-700 bg-[#0c1017] p-6 shadow-2xl text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-800 text-cyan-400 mb-3 shadow">
           <Pause className="h-6 w-6" />
@@ -79,7 +79,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xs select-none">
+    <div className="game-modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xs select-none">
       <div className="relative flex flex-col items-center max-w-md w-full rounded-2xl border-2 border-emerald-500 bg-[#091512] p-6 shadow-[0_0_40px_rgba(16,185,129,0.3)] text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-950 border border-emerald-500/50 text-emerald-400 mb-3 shadow">
           <Award className="h-8 w-8" />
@@ -155,7 +155,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   onGoTitle
 }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-xs select-none">
+    <div className="game-modal fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-xs select-none">
       <div className="relative flex flex-col items-center max-w-md w-full rounded-2xl border-2 border-red-600 bg-[#140b0e] p-6 shadow-[0_0_40px_rgba(239,68,68,0.35)] text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-950 border border-red-600/50 text-red-500 mb-3 shadow">
           <Skull className="h-8 w-8" />

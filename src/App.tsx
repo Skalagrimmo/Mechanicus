@@ -11,7 +11,8 @@ import { PixelRenderer } from './game/engine/renderer';
 import { InputAdapter } from './adapters/inputAdapter';
 import { audioManager, SOUNDTRACK_TRACKS } from './game/audio/audioManager';
 import { HUD } from './components/HUD';
-import { ConsoleShell } from './components/ConsoleShell';
+import { ConsoleShell, type ControlAction } from './components/ConsoleShell';
+import { isNativeApp } from './platform';
 import { TitleScreen } from './components/TitleScreen';
 import { InventoryModal } from './components/InventoryModal';
 import { JukeboxModal } from './components/JukeboxModal';
@@ -154,6 +155,48 @@ export default function App() {
     document.body.dataset.state = gameState;
   }, [gameState]);
 
+  // Android system Back and keyboard Escape share the same dismiss/pause path.
+  useEffect(() => {
+    const back = () => {
+      if (isAndroidExportOpen) setIsAndroidExportOpen(false);
+      else if (isJukeboxOpen) setIsJukeboxOpen(false);
+      else if (isInventoryOpen) setIsInventoryOpen(false);
+      else if (gameState === 'playing') coreRef.current.pause();
+      else if (gameState === 'paused') coreRef.current.resume();
+      else if (gameState === 'gameover' || gameState === 'victory') {
+        coreRef.current.gameState = 'title';
+        setGameState('title');
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || gameState === 'title') return;
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        e.preventDefault();
+        back();
+      } else if (gameState === 'playing' && e.code === 'Tab') {
+        e.preventDefault();
+        setIsInventoryOpen(v => !v);
+      } else if (gameState === 'playing' && e.code === 'KeyM') {
+        e.preventDefault();
+        setIsJukeboxOpen(v => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mechanicus-back', back);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mechanicus-back', back);
+    };
+  }, [gameState, isInventoryOpen, isJukeboxOpen, isAndroidExportOpen]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && coreRef.current.gameState === 'playing') coreRef.current.pause();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
   // Audio frequency updater for UI visualizer
   useEffect(() => {
     const interval = setInterval(() => {
@@ -242,24 +285,34 @@ export default function App() {
     return () => cancelAnimationFrame(animId);
   }, [gameState, showCRT, useAtlas]);
 
-  // Canvas resize listener
+  // Observe the actual canvas box, including mobile browser chrome, insets,
+  // orientation changes and switching between handheld and full-bleed mode.
   useEffect(() => {
+    const canvas = canvasRef.current;
+    const container = canvas?.parentElement;
+    if (!canvas || !container) return;
     const updateSize = () => {
-      if (canvasRef.current) {
-        const container = canvasRef.current.parentElement;
-        if (container) {
-          canvasRef.current.width = container.clientWidth || 960;
-          canvasRef.current.height = container.clientHeight || 540;
-        }
+      const width = Math.round(container.clientWidth);
+      const height = Math.round(container.clientHeight);
+      if (width > 0 && height > 0 && (canvas.width !== width || canvas.height !== height)) {
+        canvas.width = width;
+        canvas.height = height;
       }
     };
     updateSize();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : undefined;
+    observer?.observe(container);
     window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
-  }, []);
+    window.visualViewport?.addEventListener('resize', updateSize);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateSize);
+      window.visualViewport?.removeEventListener('resize', updateSize);
+    };
+  }, [isHandheldMode]);
 
   // Virtual buttons from ConsoleShell
-  const handleConsoleButtonPress = useCallback((action: 'up' | 'down' | 'left' | 'right' | 'light' | 'heavy' | 'dash' | 'parry' | 'emp' | 'inventory' | 'pause') => {
+  const handleConsoleButtonPress = useCallback((action: ControlAction | 'inventory' | 'pause') => {
     if (action === 'inventory') {
       setIsInventoryOpen((prev) => !prev);
       return;
@@ -272,7 +325,7 @@ export default function App() {
     inputAdapterRef.current.triggerVirtualPress(action);
   }, [gameState]);
 
-  const handleConsoleButtonRelease = useCallback((action: 'up' | 'down' | 'left' | 'right' | 'light' | 'heavy' | 'dash' | 'parry' | 'emp') => {
+  const handleConsoleButtonRelease = useCallback((action: ControlAction) => {
     inputAdapterRef.current.triggerVirtualRelease(action);
   }, []);
 
@@ -281,8 +334,7 @@ export default function App() {
       isHandheldMode={isHandheldMode}
       onButtonPress={handleConsoleButtonPress}
       onButtonRelease={handleConsoleButtonRelease}
-      onOpenAndroidExport={() => setIsAndroidExportOpen(true)}
-      onToggleHandheld={() => setIsHandheldMode(!isHandheldMode)}
+      controlsVisible={gameState === 'playing' && !isInventoryOpen && !isJukeboxOpen && !isAndroidExportOpen}
     >
       {/* Viewport Canvas Wrapper */}
       <div className="relative h-full w-full overflow-hidden bg-black flex items-center justify-center">
@@ -327,6 +379,10 @@ export default function App() {
             onOpenInventory={() => setIsInventoryOpen(true)}
             onOpenJukebox={() => setIsJukeboxOpen(true)}
             onToggleCRT={() => setShowCRT(!showCRT)}
+            onToggleFullscreen={!isNativeApp() && document.fullscreenEnabled ? () => {
+              if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+              else document.documentElement.requestFullscreen().catch(() => {});
+            } : undefined}
             onOpenAndroidExport={() => setIsAndroidExportOpen(true)}
             onToggleHandheld={() => setIsHandheldMode(!isHandheldMode)}
           />
